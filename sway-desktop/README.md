@@ -90,7 +90,17 @@ An actual desktop restart, OS reboot, account login and physical monitor
 reconnection were not performed for this change.
 
 The G502 X LIGHTSPEED uses the `flat` pointer profile (no acceleration), with
-neutral speed adjustment, in `config/sway/config.d/20-input.conf`. Solaar is
+neutral speed adjustment, in `config/sway/config.d/20-input.conf`. Both the
+LIGHTSPEED receiver (`1133:16543:Logitech_G502_X_LS`) and USB cable
+(`1133:49304:Logitech_G502_X_LIGHTSPEED`) need their own rule. A receiver-only
+rule leaves the cable on libinput's adaptive acceleration and changes pointer
+response when switching connections. The normal Sway config include applies
+both saved rules at session startup and device reconnection. Apply edits with
+`swaymsg reload`; remove the cable rule and reload to restore the previous
+cable behavior. On 2026-11-15 the saved default HDR configuration passed
+validation with the headless backend, and a reload of the running desktop
+reported `flat` / `accel_speed 0.0` for both devices. Physical cable reconnection,
+an actual desktop restart, OS reboot and login were not performed. Solaar is
 available from Rofi for Logitech device settings such as DPI, polling rate,
 onboard profile selection and battery status. Its launcher uses window-only
 mode to avoid needing an additional tray integration library.
