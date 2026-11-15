@@ -99,8 +99,11 @@ both saved rules at session startup and device reconnection. Apply edits with
 `swaymsg reload`; remove the cable rule and reload to restore the previous
 cable behavior. On 2026-11-15 the saved default HDR configuration passed
 validation with the headless backend, and a reload of the running desktop
-reported `flat` / `accel_speed 0.0` for both devices. Physical cable reconnection,
-an actual desktop restart, OS reboot and login were not performed. Solaar is
+reported `flat` / `accel_speed 0.0` for both devices. The user confirmed similar
+wired/wireless feel. A later check found the cable device re-enumerated (USB
+device 10 to 11), retaining `flat` / speed 0 without another reload. The physical
+switching process was not directly observed; an actual desktop restart, OS
+reboot and login were not performed. Solaar is
 available from Rofi for Logitech device settings such as DPI, polling rate,
 onboard profile selection and battery status. Its launcher uses window-only
 mode to avoid needing an additional tray integration library.
