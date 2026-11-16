@@ -14,7 +14,8 @@ systemctl --user start pipewire.socket pipewire-pulse.socket wireplumber.service
 fcitx5 -d
 # Keep the HID++ connection open and recover wheel resolution after reconnects.
 systemctl --user start g502-wheel-guard.service
-dunst &
+# D-Bus activation and session startup share one display-aware service.
+systemctl --user start --no-block dunst.service
 /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
 "$HOME/.config/sway/scripts/idle" &
 # Start the recorder after the session environment and audio services are ready.

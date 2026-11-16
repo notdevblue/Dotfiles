@@ -18,6 +18,27 @@ the same command starts the session directly:
 ~/.local/bin/start-sway
 ```
 
+
+Dunst starts through its user systemd service after `session-start` imports the
+Wayland environment. Install the service condition when restoring this desktop:
+
+```sh
+mkdir -p ~/.config/systemd/user/dunst.service.d
+ln -sfn ~/dotfiles/sway-desktop/config/systemd/user/dunst.service.d/session.conf \
+    ~/.config/systemd/user/dunst.service.d/session.conf
+systemctl --user daemon-reload
+```
+
+The condition checks the actual Wayland socket, so early D-Bus requests from a
+lingering user manager skip startup until a graphical session exists. Keep the
+session's `systemctl --user start --no-block dunst.service` after the environment
+import; do not add a second direct `dunst &` launcher. On 2026-11-16, startup
+without a display skipped successfully, restoring the environment started one
+Dunst process, and the service owned `org.freedesktop.Notifications`. Service
+restart was verified; OS reboot and a full login cycle were not performed.
+To revert, stop the service, remove the condition symlink, reload the user
+manager, and restore the direct launcher in `session-start`.
+
 Kitty, Dunst, Waybar, Fcitx5, wallpaper and locking start with the session.
 Right Alt toggles English/Korean (두벌식). The initial input state is English.
 Sway remaps Right Alt to the Hangul keysym, which is Fcitx5's toggle key.
