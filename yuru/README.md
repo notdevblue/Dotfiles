@@ -575,9 +575,12 @@ JavaScript·웹사이트 접근 권한이 없는 색상/배경 전용 테마이�
 위 디렉터리를 선택한다. 이는 [Chrome의 공식 개발용 설치 경로](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)다.
 `build/` 대신 설치된 고정 경로를 사용해야 재생성 때 경로가 없어지지 않는다.
 팔레트 갱신 뒤에는 같은 Load unpacked 절차로 설치 디렉터리를 다시 선택한다.
-복원할 때는 먼저 Chrome 설정 → 모양 → 기본값으로 재설정을 사용한 뒤 theme restore를 실행한다.
-Chrome이 테마를 캐시하므로 파일 삭제만으로 선택 해제가 끝났다고 판단하지 않는다.
-Chrome 156의 격리 프로필에서 네이티브 패키징은 통과했지만, 사용자 프로필에서 선택·실렌더·재실행은 미검증이다.
+선택 후 개발자 모드를 다시 꺼도 테마는 유지된다. 설정 화면도 어둡게 쓰려면 새 탭의
+Chrome 맞춤설정에서 `Dark`를 선택한다. GTK 테마에서 시작하는 경우 `Dark`를 먼저 적용한 뒤 Yuru를 선택한다.
+복원은 Chrome 설정 → 모양에서 `Use Classic` 또는 이전 시스템 테마를 선택한 뒤 theme restore를 실행한다.
+Chrome이 테마를 프로필에 저장하고 `Cached Theme.pak`을 생성하므로 선택 해제를 먼저 한다.
+2026-11-22 Chrome 157에서 기본 사용 프로필의 설치·새 탭 렌더를 확인했다. 개발자 모드를 끈
+별도 프로필의 두 번 시작에서 Yuru 선택, Dark 모드, 새 탭 배경을 확인했다.
 
 ChatGPT 데스크톱 앱은 [공식 Appearance 설정](https://learn.chatgpt.com/docs/app/settings)을 사용한다.
 `chatgpt_theme.py`는 앱 번들을 패치하지 않고 네이티브 설정 키만 저장하며,
