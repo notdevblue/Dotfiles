@@ -656,12 +656,15 @@ SVG 손잡이로 복원하려면 이 작업의 config/CSS·SVG 템플릿·theme.
 트레이만 숨기려면 템플릿의 `modules-right`에서 `group/tray-drawer`를 제거하고 같은 명령으로 갱신한다.
 기존 Sway의 `swaybar_command waybar`가 다음 로그인에도 저장된 설정을 읽는다.
 
-Waybar 0.15.0의 drawer는 GTK가 추가로 보내는 더블·트리플클릭 이벤트까지 토글해
-빠른 두 번째 클릭에서 상태가 어긋났다. 애니메이션을 0ms로 꺼도 재현했다.
-[`patches/waybar-clicks.patch`](patches/waybar-clicks.patch)는 실제 `GDK_BUTTON_PRESS`만
-처리한다. custom 모듈의 클릭·휠·갱신 명령에는 해당 바의 `WAYBAR_OUTPUT_NAME`을
-전달해, 다른 출력에 포커스가 있어도 클릭한 모니터에서 조절창을 열 수 있게 한다. [`install_waybar.py`](install_waybar.py)는 공식 0.15.0 소스의
-SHA256을 확인하고 기존 Arch 패키지와 같은 런타임 기능으로 사용자 영역에 빌드한다.
+0.16.0부터 drawer는 실제 `GDK_BUTTON_PRESS`만 토글한다. 0.15.0에서 빠른 두 번째 클릭이
+어긋나던 동작은 그 버전에 포함돼 있다. [`patches/waybar-clicks.patch`](patches/waybar-clicks.patch)는
+custom 모듈의 클릭·휠·갱신 명령에 그 바의 `WAYBAR_OUTPUT_NAME`을 넘긴다. 다른 출력에
+포커스가 있어도 클릭한 모니터에서 조절창이 열린다.
+
+[`install_waybar.py`](install_waybar.py)는 설치된 Arch `waybar` 패키지의 업스트림 버전을
+받아 그 태그 소스를 빌드한다. 패키지 릴리스 번호와 소스 SHA256은 설치 조건이 아니다.
+기록된 업스트림 버전, 패치, 빌드 옵션이 같더라도 `ldd`에 없는 라이브러리가 있으면 다시
+빌드한다. 이 데스크톱이 읽지 않는 `gps`·`sndio`·`jack`·`mpd`·`cava`는 끈다.
 
 ```sh
 # 시스템 Waybar와 런타임 의존성이 설치된 Arch에서 소스 빌드 도구 준비
@@ -669,15 +672,15 @@ doas pacman -S --needed base-devel meson ninja glib2-devel wayland-protocols cma
 python install_waybar.py
 ```
 
-실행 파일은 `~/.local/lib/yuru-waybar/0.15.0-yuru-actions2/waybar`, 기본 명령은
-`~/.local/bin/waybar` symlink다. 기존 로그인 PATH의 `~/.local/bin` 우선순위로 일반 실행과
-Sway 자동 시작에 동일하게 적용한다. 설치 기록은 실행 파일·라이선스·패치 SHA를 보관한다.
-기존 소유 `clicks1` 설치는 고정된 이전 패치 SHA와 파일 무결성을 확인한 뒤 새 버전으로
+실행 파일은 `~/.local/lib/yuru-waybar/<업스트림>-yuru/waybar`다.
+`~/.local/lib/yuru-waybar/current`가 그 디렉터리를 가리키고, `~/.local/bin/waybar`는
+실행 때마다 위 조건을 확인한 뒤 그 파일을 실행하는 스크립트다. 다시 빌드하지 못하면
+`/usr/bin/waybar`를 실행한다. 로그인 PATH의 `~/.local/bin`이 일반 실행과 Sway
+`swaybar_command waybar`에 같이 적용된다. 설치 기록은 실행 파일·라이선스·받은 소스
+SHA·패치 SHA·빌드 옵션을 보관한다. 무결한 이전 사용자 설치는 새 빌드가 준비된 뒤
 원자적으로 교체한다. 수정되었거나 다른 소유자의 실행 파일은 보존하고 중단한다.
-다른 기본 Waybar 파일이나 설치 후 편집된 파일은 설치·제거 도구가 덮어쓰지 않는다.
 원복은 `python install_waybar.py --remove`와 셸의 `hash -r` 후 Waybar를 새로 실행한다.
 다음 실행은 `/usr/bin/waybar`를 사용한다. 이 사용자 실행 파일은 theme.py의 전체 테마 복원과 별도로 제거한다.
-시스템 Waybar를 갱신한 뒤에는 해당 이벤트 수정의 포함 여부를 확인해 사용자 override 유지 여부를 결정한다.
 
 2026-11-01: 격리 D-Bus·headless Sway에서 Waybar 0.15.0을 두 번 새로 실행해
 클릭으로 왼쪽 펼침·재클릭으로 접힘, `<`/`>` 전환과 커서 이동 후 열림 유지,

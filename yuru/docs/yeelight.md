@@ -14,7 +14,7 @@ exclusive zone까지 피하므로 margin만 주면 38px 예약 공간을 중복 
 팝업의 exclusive zone을 -1로 지정해 예약 영역 계산을 피하고, 명시한 bar 높이·여백만
 한 번 적용한다. 오른쪽 위치는 같은 폰트의 Pango 시계 폭·패딩과 마이크 표시 폭으로 계산한다.
 
-클릭 명령은 `WAYBAR_OUTPUT_NAME`을 넘기는 `0.15.0-yuru-actions2` Waybar를 사용한다.
+클릭 명령은 사용자 Waybar가 넘기는 `WAYBAR_OUTPUT_NAME`을 사용한다. 그 실행 파일은 설치된 Arch `waybar`와 같은 업스트림 버전으로 빌드한다.
 새 프로세스의 출력 인자를 GApplication command-line 경로로 기존 창에도 전달한다.
 같은 출력에서는 열기/닫기, 다른 출력에서 클릭하면 그 화면으로 이동해 열린다.
 포커스된 앱의 출력으로 추정하지 않는다. 실행 오류는 런타임의
