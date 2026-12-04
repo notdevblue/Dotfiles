@@ -6,8 +6,6 @@ inventing a quota. Only percentages and timestamps go into the local cache.
 Grok owns credential refresh and writes its own auth file under its own lock.
 """
 
-import fcntl
-import importlib.util
 import json
 import math
 import os
@@ -15,16 +13,17 @@ import selectors
 import shutil
 import signal
 import subprocess
-import tempfile
 import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+from usage_common import cache_lock, cache_path, fetch_windows, read_cache, save_cache
+
 
 AUTH = Path.home() / ".grok/auth.json"
-CACHE = Path(os.environ.get("XDG_CACHE_HOME", str(Path.home() / ".cache"))) / "waybar/grok-usage.json"
+CACHE = cache_path("grok")
 BILLING_URL = "https://cli-chat-proxy.grok.com/v1/billing?format=credits"
 CACHE_SECONDS = 180
 ERROR_SECONDS = 60
@@ -184,16 +183,8 @@ def parse_billing(data):
 def codexbar_percent():
     # Reuse Usage's validated provider fallback and bounded process cleanup.
     # A missing proxy percentage alone must never be interpreted as zero.
-    source = Path.home() / ".local/share/yuru-theme/usage.py"
     try:
-        spec = importlib.util.spec_from_file_location("yuru_usage", source)
-        usage = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(usage)
-        fetcher = usage.Fetcher()
-        try:
-            windows = fetcher.fetch("grok")["windows"]
-        finally:
-            fetcher.close()
+        windows = fetch_windows("grok")
         if len(windows) != 1 or not windows[0]["resetsAt"] or windows[0]["resetsAt"] <= time.time():
             raise ValueError("No current quota")
         return 100 - windows[0]["remaining"]
@@ -232,14 +223,10 @@ def fetch_quota():
 
 
 def load_cache():
+    data = read_cache(CACHE, CACHE_SECONDS, ERROR_SECONDS)
+    if data is None or data.get("auth_revision") != auth_revision():
+        return None
     try:
-        data = json.loads(CACHE.read_text())
-        if not isinstance(data, dict) or data.get("auth_revision") != auth_revision():
-            return None
-        age = time.time() - data["checked_at"]
-        ttl = ERROR_SECONDS if data.get("error") else CACHE_SECONDS
-        if not 0 <= age < ttl:
-            return None
         if not data.get("error"):
             remaining = data["remaining"]
             reset = data["resets_at"]
@@ -249,26 +236,8 @@ def load_cache():
                     or reset <= time.time()):
                 return None
         return data
-    except (OSError, ValueError, KeyError, TypeError):
+    except (KeyError, TypeError):
         return None
-
-
-def save_cache(data):
-    temporary = None
-    try:
-        CACHE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        with tempfile.NamedTemporaryFile(mode="w", dir=CACHE.parent, delete=False) as stream:
-            temporary = Path(stream.name)
-            json.dump(data, stream, ensure_ascii=False)
-        temporary.replace(CACHE)
-    except OSError:
-        pass  # Quota display still works when the cache cannot be written.
-    finally:
-        if temporary is not None:
-            try:
-                temporary.unlink(missing_ok=True)
-            except OSError:
-                pass
 
 
 def local_time(value):
@@ -283,7 +252,7 @@ def status():
         except Unavailable as error:
             data = {"error": str(error)}
         data.update(checked_at=time.time(), auth_revision=auth_revision())
-        save_cache(data)
+        save_cache(CACHE, data)
     if data.get("error"):
         return {
             "text": "grok ?", "class": "unavailable",
@@ -295,18 +264,6 @@ def status():
     }
 
 
-def locked_status():
-    # Waybar can execute the module once per monitor. Share the request/cache
-    # and serialize native credential refresh across those instances.
-    try:
-        CACHE.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        descriptor = os.open(CACHE.with_suffix(".lock"), os.O_CREAT | os.O_RDWR, 0o600)
-    except OSError:
-        return status()
-    with os.fdopen(descriptor, "a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        return status()
-
-
 if __name__ == "__main__":
-    print(json.dumps(locked_status(), ensure_ascii=False))
+    with cache_lock(CACHE):
+        print(json.dumps(status(), ensure_ascii=False))

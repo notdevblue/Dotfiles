@@ -819,12 +819,17 @@ Rofi에서 **btop (Yuru)**와 **Usage**로 실행한다. 터미널 명령은 `bt
 두 창은 필요한 때 열어 타일로 배치한다. Waybar에는 Codex·Grok·Claude 남은 한도를 상시 표시한다.
 
 Waybar의 Codex·Grok 모듈은 기존 `sway-desktop/config/waybar/scripts/`를 사용하며 60초마다 갱신한다.
-Codex는 로컬 세션의 마지막 한도 기록을 읽고, Grok은 주간 한도를 조회해 3분 캐시한다.
+Codex는 Usage와 같은 CodexBar CLI 수집기로 로그인된 계정의 한도를 직접 조회한다.
+로컬 세션 로그를 읽지 않으므로 앱을 열거나 대화를 새로 시작할 필요가 없다.
+모니터별 Waybar 인스턴스는 50초 캐시를 공유하고, 저장된 초기화 시각이 지나면 캐시를
+건너뛰어 조회한다. Grok은 주간 한도를 조회해 3분 캐시한다.
 Grok proxy가 사용 비율을 생략하면 설치된 `~/.local/share/yuru-theme/usage.py`의 CodexBar 수집기를
 재사용한다. 생략된 비율을 임의로 0으로 계산하지 않으며, 조회 실패는 `?`로 표시한다.
 툴팁에는 초기화 시각만 표시한다. Codex 한도가 여럿이면 한도별로 한 줄씩 표시하며,
 조회할 수 없으면 `초기화 시각 확인 불가`로 표시한다. 모델 요청은 보내지 않는다.
-복원 시 base desktop의 scripts와 아래 CodexBar CLI·Usage 설치를 먼저 준비한다.
+복원 시 base desktop의 scripts와 아래 CodexBar CLI·Usage 설치를 준비하고 Codex CLI에
+로그인한다. 기존 Waybar가 다음 실행 주기에 새 스크립트를 읽으며 별도 서비스는 필요 없다.
+이전 로컬 세션 로그 방식으로 되돌리려면 이 변경의 커밋을 `git revert`한다.
 
 Claude는 상세 창과 같은 `yuru-usage` 수집기를 사용해 기존 Claude Code 구독 로그인으로 OAuth
 조회를 5분마다 수행한다. `claude 82% / 64%`의 순서는 5시간 → 1주일이며, 둘 다 전체 모델의
