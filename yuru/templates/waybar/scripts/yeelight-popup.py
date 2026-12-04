@@ -14,7 +14,7 @@ import gi
 gi.require_version('Gtk', '3.0')
 gi.require_version('Gdk', '3.0')
 gi.require_version('GtkLayerShell', '0.1')
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, GtkLayerShell
 from yeelight import request
 
 
@@ -30,6 +30,66 @@ def device_labels(devices):
         for i, identity in enumerate(identities, 1):
             labels[identity] = base if len(identities) == 1 else f'{base} {i}'
     return labels
+
+
+class ClickButton(Gtk.EventBox):
+    """Keep native keyboard activation, but never turn a pointer drag into a click."""
+    __gsignals__ = {'clicked': (GObject.SignalFlags.RUN_LAST, None, ())}
+
+    def __init__(self, label=''):
+        super().__init__()
+        self.set_visible_window(False)
+        self.set_above_child(True)
+        self.button = Gtk.Button(label=label)
+        self.add(self.button)
+        self.button.show()
+        self.active = False
+        self.origin = None
+        self.dragged = False
+        self.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.BUTTON_RELEASE_MASK
+                        | Gdk.EventMask.POINTER_MOTION_MASK | Gdk.EventMask.BUTTON_MOTION_MASK)
+        self.connect('button-press-event', self.pointer_press)
+        self.connect('motion-notify-event', self.pointer_move)
+        self.connect('button-release-event', self.pointer_release)
+        self.connect('grab-broken-event', self.pointer_reset)
+        self.button.connect('clicked', lambda *_: self.emit('clicked'))
+
+    def pointer_press(self, _, event):
+        if event.button != 1 or event.type != Gdk.EventType.BUTTON_PRESS:
+            return True
+        self.button.grab_focus()
+        self.origin = (round(event.x), round(event.y))
+        self.dragged = False
+        return True
+
+    def pointer_move(self, _, event):
+        if self.origin and self.drag_check_threshold(*self.origin, round(event.x), round(event.y)):
+            self.dragged = True
+        return self.origin is not None
+
+    def pointer_release(self, _, event):
+        if event.button == 1 and self.origin is not None:
+            self.pointer_move(self, event)
+            inside = 0 <= event.x < self.get_allocated_width() and 0 <= event.y < self.get_allocated_height()
+            if inside and not self.dragged:
+                self.emit('clicked')
+            self.origin = None
+        return True
+
+    def pointer_reset(self, *_):
+        self.origin = None
+        return False
+
+    def set_label(self, label):
+        self.button.set_label(label)
+
+    def set_active(self, active):
+        self.active = active
+        style = self.button.get_style_context()
+        (style.add_class if active else style.remove_class)('active')
+
+    def get_active(self):
+        return self.active
 
 
 class Panel(Gtk.Application):
@@ -50,6 +110,8 @@ class Panel(Gtk.Application):
         self.rename_after_select = False
         self.combo_signature = None
         self.edit_until = 0
+        self.slider_held = set()
+        self.ambient_pending = False
         self.delayed = {}
         self.gesture_started = {}
         self.mixed = {}
@@ -119,12 +181,12 @@ class Panel(Gtk.Application):
         self.problem.get_style_context().add_class('error')
         self.problem.set_no_show_all(True)
         row.pack_start(self.problem, False, False, 0)
-        self.power = Gtk.Switch()
+        self.power = ClickButton('꺼짐')
         self.power.set_tooltip_text('전원')
-        self.power.connect('notify::active', self.power_changed)
+        self.power.connect('clicked', self.power_clicked)
         row.pack_end(self.power, False, False, 0)
-        self.power_on = Gtk.Button(label='켜기')
-        self.power_off = Gtk.Button(label='끄기')
+        self.power_on = ClickButton('켜기')
+        self.power_off = ClickButton('끄기')
         for button in (self.power_on, self.power_off):
             button.set_no_show_all(True)
         self.power_on.connect('clicked', self.power_set, 'on')
@@ -155,6 +217,15 @@ class Panel(Gtk.Application):
         self.color_note.set_no_show_all(True)
         row.pack_start(self.color_note, True, True, 0)
         box.pack_start(row, False, False, 0)
+        self.ambient_row = Gtk.Box(spacing=8)
+        self.ambient_row.set_no_show_all(True)
+        self.ambient_row.pack_start(Gtk.Label(label='화면 동기화', xalign=0), True, True, 0)
+        self.ambient = ClickButton('끔')
+        self.ambient.connect('clicked', self.ambient_clicked)
+        self.ambient_row.pack_end(self.ambient, False, False, 0)
+        for widget in self.ambient_row.get_children():
+            widget.show()
+        box.pack_start(self.ambient_row, False, False, 0)
         self.place()
         self.window.show_all()
         self.refresh()
@@ -209,9 +280,22 @@ class Panel(Gtk.Application):
         scale.set_digits(0)
         scale.set_value_pos(Gtk.PositionType.RIGHT)
         scale.connect('format-value', lambda _, value: self.mixed.get(key) or f'{round(value)}{suffix}')
+        scale.connect('button-press-event', self.slider_press, key)
+        scale.connect('button-release-event', self.slider_release, key)
+        scale.connect('grab-broken-event', self.slider_release, key)
         row.pack_start(scale, True, True, 0)
         box.pack_start(row, False, False, 0)
         return scale
+
+    def slider_press(self, _, event, key):
+        if event.button == 1:
+            self.slider_held.add(key)
+        return False
+
+    def slider_release(self, _, event, key):
+        if event.type == Gdk.EventType.GRAB_BROKEN or event.button == 1:
+            self.slider_held.discard(key)
+        return False
 
     def key(self, _, event):
         if event.keyval == Gdk.KEY_Escape:
@@ -326,6 +410,7 @@ class Panel(Gtk.Application):
         if error:
             self.error(error)
             self.set_sensitive([])
+            self.ambient.set_sensitive(False)
             return False
         devices = {d['id']: d for d in data.get('devices', [])}
         selected = data.get('selected')
@@ -346,8 +431,10 @@ class Panel(Gtk.Application):
         self.set_sensitive(online)
         if time.monotonic() >= self.edit_until:
             self.show_power(online)
-            self.mixed = {}
             for key, scale, fallback, suffix in [('bright', self.bright, 50, '%'), ('ct', self.ct, 4000, ' K')]:
+                if key in self.slider_held:
+                    continue
+                self.mixed.pop(key, None)
                 method = 'set_bright' if key == 'bright' else 'set_ct_abx'
                 values = [self.number(dict(d.get('props', {}), **d.get('pending', {})), key, fallback) for d in online if method in d.get('support', []) and (not d.get('stale') or key in d.get('pending', {}))]
                 if not values:
@@ -358,6 +445,14 @@ class Panel(Gtk.Application):
                 scale.queue_draw()
             self.show_color(online)
         self.syncing = False
+        ambient = data.get('ambient', {})
+        self.ambient_row.set_visible(bool(ambient.get('available')))
+        if not self.ambient_pending:
+            self.ambient.set_active(bool(ambient.get('enabled')))
+            self.ambient.set_sensitive(bool(ambient.get('available')))
+            self.ambient.set_label({'active': '동기화 중', 'starting': '연결 중', 'restoring': '복원 중',
+                                    'manual': '수동 조절', 'waiting': '대기', 'error': '확인 필요'}.get(
+                                        ambient.get('phase'), '끔'))
         labels = device_labels(devices)
         issues = []
         for d in targets:
@@ -366,7 +461,7 @@ class Panel(Gtk.Application):
             if reason:
                 issues.append(f"{labels[d['id']]}: {reason}")
         recent = self.action_error if time.monotonic() < self.action_error_until else None
-        self.error(recent or '\n'.join(issues) or data.get('error'))
+        self.error(recent or '\n'.join(filter(None, [*issues, ambient.get('error')])) or data.get('error'))
         if self.rename_requested or (self.rename_after_select and self.selected and self.selected != 'all'):
             self.rename_requested = False
             self.begin_rename()
@@ -400,9 +495,13 @@ class Panel(Gtk.Application):
         self.power_on.set_visible(bool(online) and not uniform)
         self.power_off.set_visible(bool(online) and not uniform)
         if uniform:
-            self.power.set_active(confirmed[0] == 'on')
+            self.show_power_label(confirmed[0] == 'on')
         elif not online:
-            self.power.set_active(False)
+            self.show_power_label(False)
+
+    def show_power_label(self, active):
+        self.power.set_active(active)
+        self.power.set_label('켜짐' if active else '꺼짐')
 
     def color_key(self, device):
         pending = device.get('pending') or {}
@@ -464,6 +563,8 @@ class Panel(Gtk.Application):
         def done(result, error):
             skipped = result.get('skipped', []) if isinstance(result, dict) else []
             if (error or skipped) and self.alive:
+                if error:
+                    self.edit_until = 0
                 labels = device_labels(self.devices)
                 self.action_error = error or '\n'.join(labels.get(d['id'], '조명') + ': ' +
                     {'offline': '오프라인', 'unsupported': '지원 안 됨', 'unconfirmed': '상태 확인 중'}.get(d['reason'], d['reason']) for d in skipped)
@@ -487,6 +588,7 @@ class Panel(Gtk.Application):
                 GLib.source_remove(source)
             self.delayed.clear()
             self.gesture_started.clear()
+            self.slider_held.clear()
             selected = combo.get_active_id()
             self.selection_generation += 1
             generation = self.selection_generation
@@ -525,11 +627,29 @@ class Panel(Gtk.Application):
             else:
                 self.send('command', id=self.selected, method=method, params=params)
 
-    def power_changed(self, switch, _):
-        self.command('set_power', ['on' if switch.get_active() else 'off', 'smooth', 300])
+    def power_clicked(self, button):
+        if self.syncing or not self.selected or not button.get_sensitive():
+            return
+        active = not button.get_active()
+        self.show_power_label(active)
+        self.power_set(button, 'on' if active else 'off')
 
     def power_set(self, _button, value):
         self.command('set_power', [value, 'smooth', 300])
+
+    def ambient_clicked(self, button):
+        if self.ambient_pending:
+            return
+        self.ambient_pending = True
+        button.set_sensitive(False)
+        def done(_result, error):
+            self.ambient_pending = False
+            if error:
+                self.action_error = error
+                self.action_error_until = time.monotonic() + 5
+            self.refresh()
+            return False
+        self.background('ambient_set', done, enabled=not button.get_active())
 
     def brightness_changed(self, scale):
         self.command('set_bright', [round(scale.get_value()), 'smooth', 300])

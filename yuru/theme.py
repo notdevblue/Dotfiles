@@ -174,6 +174,7 @@ def deployment(home, output):
         ('waybar/services.json', '.config/waybar/services.json'),
         ('waybar/scripts/service-toggle.py', '.config/waybar/scripts/service-toggle.py'),
         ('waybar/scripts/yeelight.py', '.config/waybar/scripts/yeelight.py'),
+        ('waybar/scripts/yeelight_ambient.py', '.config/waybar/scripts/yeelight_ambient.py'),
         ('waybar/scripts/yeelight-popup.py', '.config/waybar/scripts/yeelight-popup.py'),
         ('waybar/scripts/yeelight.css', '.config/waybar/scripts/yeelight.css'),
         ('systemd/yuru-yeelight.service', '.config/systemd/user/yuru-yeelight.service'),

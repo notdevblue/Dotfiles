@@ -127,6 +127,8 @@ def click_checks(temporary, env):
                 state['devices'][0]['name'] = data['name'].strip()
             if data.get('action') == 'select':
                 state['selected'] = data['id']
+            if data.get('action') == 'ambient_set':
+                state['ambient'].update(enabled=data['enabled'], phase='waiting' if data['enabled'] else 'off')
             self.wfile.write((json.dumps({'ok': True, 'result': copy.deepcopy(state)}) + '\n').encode())
     class Server(socketserver.ThreadingUnixStreamServer):
         daemon_threads = True
@@ -142,12 +144,17 @@ def click_checks(temporary, env):
         subprocess.run(['cc', '-I', str(temporary), str(ROOT/'tests/ascii-pointer.c'),
                         str(temporary/'virtual-pointer.c'), '-lwayland-client', '-o', str(executable)],
                        check=True, capture_output=True)
-        pointer = subprocess.Popen([str(executable)], env=env, stdout=subprocess.PIPE,
+        pointer = subprocess.Popen([str(executable), '--stdin'], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                                    stderr=subprocess.DEVNULL, start_new_session=True)
         assert select.select([pointer.stdout], [], [], 3)[0] and pointer.stdout.readline().strip() == b'ready'
         def command(text):
             result = subprocess.run(['swaymsg', '-r', '--', text], env=env, capture_output=True, text=True, timeout=3, check=True)
             assert all(row.get('success') for row in json.loads(result.stdout)), result.stdout
+        def input_step(text):
+            pointer.stdin.write((text + '\n').encode())
+            pointer.stdin.flush()
+            assert select.select([pointer.stdout], [], [], 3)[0] and pointer.stdout.readline().strip() == b'ok'
+            time.sleep(.07)
         def click(output, button=1):
             command(f'seat seat0 cursor set {1170 + 1280 * (output - 1)} 694')
             command(f'seat seat0 cursor press button{button}')
@@ -186,6 +193,7 @@ def click_checks(temporary, env):
         boundary = [(x,y) for y in range(450,678) for x in range(900,1256)
                     if pixels.getpixel((x,y)) == (73,56,66)]
         left = min(x for x,y in boundary)
+        right = max(x for x,y in boundary)
         top = min(y for x,y in boundary)
         def name_click(button):
             command(f'seat seat0 cursor set {left + 55} {top + 19}')
@@ -218,6 +226,25 @@ def click_checks(temporary, env):
         until(lambda: state['devices'][0]['name'] == '')
         assert not any(a.get('action') == 'command' for a in actions), 'Renaming touched lighting controls'
         state['devices'][0]['online'] = True
+        time.sleep(.35)
+        input_step(f'move {right - 14} {top + 18} 2560 720')
+        input_step('left 1')
+        input_step(f'move {right - 32} {top + 18} 2560 720')
+        input_step('left 0')
+        time.sleep(.3)
+        accidental = [a for a in actions if a.get('action') == 'command']
+        assert not accidental, f'Dragging sent a command: {accidental}'
+        input_step(f'move {right - 20} {top + 18} 2560 720')
+        input_step('left 1')
+        input_step('left 0')
+        until(lambda: any(a.get('method') == 'set_power' and a.get('params', [None])[0] == 'off' for a in actions))
+        state['ambient'] = {'available': True, 'enabled': False, 'phase': 'off', 'error': None}
+        time.sleep(.35)
+        command(f'seat seat0 cursor set {right - 22} 658')
+        command('seat seat0 cursor press button1')
+        command('seat seat0 cursor release button1')
+        until(lambda: state['ambient']['enabled'])
+        print('PASS pointer drag is ignored, click sends one power command, ambient option toggles')
         print('PASS actual name selection, right-click edit, Enter save, Escape cancel, empty reset, offline edit')
         click(2)
         wait_for((False, True))
@@ -284,7 +311,11 @@ def main():
                 env['WAYLAND_DISPLAY'] = sockets[0].name
                 env['SWAYSOCK'] = str(next(Path(env['XDG_RUNTIME_DIR']).glob('sway-ipc.*.sock')))
                 env['GTK_USE_PORTAL'] = '0'
-                bar = subprocess.Popen(['dbus-run-session','--', str(Path.home()/'.local/bin/waybar'),'-c',str(bar_config),'-s',str(BUILD/'waybar/style.css')],
+                # The launcher would rebuild into the isolated HOME using the
+                # intentionally broken Python PATH. Exercise the actual patched
+                # bar here, and keep the PATH trap for the installed click command.
+                bar_binary = Path.home()/'.local/lib/yuru-waybar/current/waybar'
+                bar = subprocess.Popen(['dbus-run-session','--',str(bar_binary),'-c',str(bar_config),'-s',str(BUILD/'waybar/style.css')],
                                        env=env,stdout=log,stderr=log,start_new_session=True)
                 time.sleep(.3)
                 if bar.poll() is not None:

@@ -274,6 +274,7 @@ class Device:
         self.connection = None
         self.buffer = b''
         self.retry_at = 0
+        self.ambient_lease = False
         self.thread = threading.Thread(target=self.run, daemon=True)
 
     def update(self, record):
@@ -312,6 +313,32 @@ class Device:
                 self.wake_write.send(b'x')
             except (BlockingIOError, OSError):
                 pass
+
+    def lease(self, snapshot=False):
+        """Hand over this lamp only after ordinary writes have settled (manager lock held)."""
+        if (self.ambient_lease or self.pending or self.manager.send_delay(self, time.monotonic())
+                or any(method != 'get_prop' for method, _, _ in self.inflight.values())
+                or not snapshot and (not self.online or self.stale or self.inflight)):
+            return False
+        self.ambient_lease = True
+        if self.connection:
+            self.connection.close()
+        self.connection = None
+        self.buffer = b''
+        self.inflight.clear()
+        self.latest_write.clear()
+        self.wake()
+        return True
+
+    def release(self, props=None, address=None):
+        if props is not None and self.address == address:
+            self.props.update({key: props[key] for key in PROPERTIES if key in props})
+            self.online, self.stale, self.error = True, False, None
+        else:
+            self.online, self.stale = False, True
+        self.ambient_lease = False
+        self.retry_at = 0
+        self.wake()
 
     def queue(self, method, params):
         validate_command(method, params)
@@ -512,9 +539,13 @@ class Device:
             while not self.manager.stop.is_set():
                 try:
                     with self.manager.lock:
+                        leased = self.ambient_lease
                         address = self.address
                         connection = self.connection
                         retry = self.retry_at
+                    if leased:
+                        self.manager.stop.wait(.1)
+                        continue
                     if connection is None:
                         if time.monotonic() < retry:
                             self.manager.stop.wait(.2)
@@ -523,7 +554,7 @@ class Device:
                         opened.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                         opened.settimeout(1)
                         with self.manager.lock:
-                            if address != self.address:
+                            if address != self.address or self.ambient_lease:
                                 opened.close()
                                 continue
                             self.connection = connection = opened
@@ -531,6 +562,8 @@ class Device:
                             self.error = QUOTA_MESSAGE if time.monotonic() < self.quota_until else None
                             self.last_sync = 0
                     with self.manager.lock:
+                        if self.ambient_lease or connection is not self.connection:
+                            continue
                         self.send_next(time.monotonic())
                         delay = self.wait_delay(time.monotonic())
                     ready, _, _ = select.select([connection, self.wake_read], [], [], delay)
@@ -548,7 +581,8 @@ class Device:
                                 self.process(data)
                 except (OSError, ValueError, TypeError, KeyError) as exc:
                     with self.manager.lock:
-                        self.disconnect(str(exc)[:200])
+                        if not self.ambient_lease and connection is self.connection:
+                            self.disconnect(str(exc)[:200])
         finally:
             with self.manager.lock:
                 self.disconnect('종료됨')
@@ -568,6 +602,7 @@ class Manager:
         self.probing = set()
         self.known_addresses = set()
         self.devices = {}
+        self.ambient = None
         self.selected = 'all'
         self.names = {}
         self.error = None
@@ -829,14 +864,17 @@ class Manager:
             self.discover_now.clear()
 
     def status(self):
-        return {'selected': self.selected, 'error': self.error,
+        status = {'selected': self.selected, 'error': self.error,
                 'devices': [{'id': d.id, 'name': self.names.get(d.id, d.name), 'model': d.model, 'online': d.online,
                              'support': sorted(d.support), 'props': d.props.copy(), 'error': d.error, 'stale': d.stale,
                              'pending': d.pending_values(),
                              'cooldown': max(0, int(self.send_delay(d, time.monotonic()) + .999))}
                             for d in sorted(self.devices.values(), key=lambda d: d.id)]}
+        if self.ambient:
+            status['ambient'] = self.ambient.status()
+        return status
 
-    def dispatch(self, data):
+    def dispatch(self, data, *, resumed=False):
         with self.lock:
             action = data.get('action')
             if action == 'status':
@@ -844,6 +882,11 @@ class Manager:
             if action == 'discover':
                 self.discover_now.set()
                 return {'queued': True}
+            if action == 'ambient_set':
+                if self.ambient is None:
+                    raise ValueError('화면 동기화가 구성되지 않았습니다')
+                self.ambient.set_enabled(data.get('enabled'))
+                return self.status()
             identity = data.get('id') or self.selected
             if not isinstance(identity, str) or (identity != 'all' and identity not in self.devices):
                 raise ValueError('조명을 아직 찾지 못했습니다. 다시 검색해 주세요')
@@ -863,6 +906,9 @@ class Manager:
                 self.save_preferences(self.selected, names)
                 self.names = names
                 return self.status()
+            if (self.ambient and not resumed and action in ('command', 'adjust')
+                    and self.ambient.defer_manual(dict(data, id=identity))):
+                return {'queued': True}
             if identity == 'all':
                 return self.group_action(action, data)
             device = self.devices[identity]
@@ -974,6 +1020,10 @@ def serve():
             raise RuntimeError('Yeelight service is already running')
         path.unlink(missing_ok=True)
         manager = Manager()
+        if (Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home() / '.config'))) /
+                'yuru-yeelight/ambient.json').exists():
+            from yeelight_ambient import Ambient
+            manager.ambient = Ambient(manager)
         previous_umask = os.umask(0o077)
         try:
             server = Server(str(path), Handler)
@@ -983,6 +1033,8 @@ def serve():
         server.timeout = .5
         worker = threading.Thread(target=manager.discover, daemon=True)
         worker.start()
+        if manager.ambient:
+            manager.ambient.start()
         for signum in (signal.SIGTERM, signal.SIGINT):
             signal.signal(signum, lambda *_: (manager.stop.set(), manager.discover_now.set()))
         try:
@@ -991,6 +1043,8 @@ def serve():
         finally:
             manager.stop.set()
             manager.discover_now.set()
+            if manager.ambient:
+                manager.ambient.join(timeout=23)
             server.server_close()
             path.unlink(missing_ok=True)
 

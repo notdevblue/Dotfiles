@@ -12,15 +12,14 @@ button, combobox, entry { background: @SURFACE@; color: @FG@; border: none; min-
 combobox button { border: none; padding: 0 5px; }
 colorswatch { border: 1px solid @WINDOW_BORDER@; }
 button:hover { background: @FOCUS_SURFACE@; }
-button:checked, switch:checked { background: @MINT@; color: @BG@; }
+button.active { background: @MINT@; color: @BG@; }
+button:focus { outline: 1px solid @MINT@; outline-offset: -1px; }
 button:disabled, scale:disabled { color: @MUTED@; opacity: 0.5; }
 scale { padding: 0; }
 scale trough { background: @SURFACE@; min-height: 3px; border: none; }
 scale highlight { background: @MINT@; border: none; }
 scale slider { background: @FG@; min-width: 7px; min-height: 11px; margin: -4px 0; border: none; }
 scale value { color: @MINT@; min-width: 48px; padding: 0 0 0 7px; }
-switch { background: @SURFACE@; border: none; padding: 0; min-height: 16px; }
-switch slider { background: @FG@; min-width: 15px; min-height: 16px; border: none; }
 .error { color: @ERROR@; }
 menu, menuitem, dialog { background: @BG@; color: @FG@; }
 menuitem:hover { background: @FOCUS_SURFACE@; }
