@@ -15,6 +15,10 @@ button:hover { background: @FOCUS_SURFACE@; }
 button.active { background: @MINT@; color: @BG@; }
 button:focus { outline: 1px solid @MINT@; outline-offset: -1px; }
 button:disabled, scale:disabled { color: @MUTED@; opacity: 0.5; }
+button.switch-frame, button.switch-frame:hover { background: transparent; padding: 0; }
+switch { background: @SURFACE@; border: none; padding: 0; min-height: 16px; }
+switch:checked { background: @MINT@; color: @BG@; }
+switch slider { background: @FG@; min-width: 15px; min-height: 16px; border: none; }
 scale { padding: 0; }
 scale trough { background: @SURFACE@; min-height: 3px; border: none; }
 scale highlight { background: @MINT@; border: none; }

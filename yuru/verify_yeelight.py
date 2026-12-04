@@ -58,6 +58,12 @@ def initial():
     rgba = app.rgb.get_rgba()
     assert rgba.green > .99 and rgba.red < .01, 'HSV state uses stale RGB'
     subprocess.run(['grim','-o','HEADLESS-1',sys.argv[2]],check=True,timeout=3)
+    for enabled, phase, label in ((True, 'waiting', '켬'), (True, 'active', '켬'), (False, 'restoring', '끔')):
+        state['ambient'] = dict(available=True, enabled=enabled, phase=phase)
+        app.received(state, None, app.selection_generation)
+        assert app.ambient.button.get_label() == label
+    del state['ambient']
+    app.received(state, None, app.selection_generation)
     app.combo.set_active_id('sample-b')
     assert app.selected is None, 'old selection is still actionable'
     assert not app.power.get_sensitive(), 'power remains enabled while selecting'
@@ -95,6 +101,13 @@ def final():
     commands = [kw for action,kw in calls if action == 'command']
     assert len(commands) == 2 and commands[-1]['id'] == 'all', commands
     assert commands[-1]['method'] == 'set_ct_abx' and commands[-1]['params'][0] == 4200
+    app.power.button.grab_focus()
+    assert app.window.get_focus() == app.power.button
+    assert app.power.button.activate()
+def finish():
+    commands = [kw for action,kw in calls if action == 'command']
+    assert len(commands) == 3 and commands[-1]['method'] == 'set_power', commands
+    assert commands[-1]['params'][0] == 'off', commands
     for device in devices: device['online'] = False
     app.edit_until = 0
     app.received(state,None,app.selection_generation)
@@ -105,10 +118,11 @@ GLib.timeout_add(1800, check(changed))
 GLib.timeout_add(2600, check(group))
 GLib.timeout_add(3400, check(group_ready))
 GLib.timeout_add(4200, check(final))
+GLib.timeout_add(4900, check(finish))
 GLib.timeout_add(8000, lambda: (errors.append('timeout'),app.quit(),False)[-1])
 app.run(['yeelight-panel-test', '--output', 'HEADLESS-1'])
 if errors: raise RuntimeError('; '.join(errors))
-print('PASS GTK panel: HSV, device selection race, stale status, slider coalescing, all/individual scopes, mixed values, offline controls')
+print('PASS GTK panel: stable on/off labels, switch activation, HSV, selection race, partial scope and offline controls')
 '''
 
 

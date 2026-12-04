@@ -51,7 +51,7 @@ class Profile:
     interface: str
     port: int
     output: dict
-    application: str
+    application: str | None
     lamps: dict
     hdr_ambient_white: float
 
@@ -59,13 +59,14 @@ class Profile:
     def read(cls, path):
         data = json.loads(path.read_text())
         interface, port = data['interface'], data['port']
-        output, application, lamps = data['output'], data['application'], data['lamps']
+        output, application, lamps = data['output'], data.get('application'), data['lamps']
         hdr_ambient_white = data.get('hdr_ambient_white', 180)
         if not re.fullmatch(r'[a-zA-Z0-9_.-]{1,15}', interface) or type(port) is not int or not PORT_MIN <= port < 65536:
             raise ValueError('잘못된 LAN 인터페이스 또는 포트')
         if (set(output) != {'make', 'model', 'serial'} or not all(isinstance(v, str) and v for v in output.values())
-                or not isinstance(application, str) or not application or not 1 <= len(lamps) <= 4):
-            raise ValueError('잘못된 출력·게임·조명 설정')
+                or (application is not None and (not isinstance(application, str) or not application))
+                or not 1 <= len(lamps) <= 4):
+            raise ValueError('잘못된 출력·앱·조명 설정')
         if type(hdr_ambient_white) not in (int, float) or not 80 <= hdr_ambient_white <= 400:
             raise ValueError('잘못된 HDR 동기화 기준 밝기')
         for mac, values in lamps.items():
@@ -74,7 +75,7 @@ class Profile:
                     or type(cap) is not int or not 1 <= cap <= 40
                     or not 0 <= saturation <= 1 or not .2 <= decay <= 2):
                 raise ValueError('잘못된 조명 밝기 또는 색 설정')
-        return cls(interface, port, output, application.casefold(), lamps, hdr_ambient_white)
+        return cls(interface, port, output, application.casefold() if application else None, lamps, hdr_ambient_white)
 
     def network(self):
         if not (Path('/sys/class/net') / self.interface / 'device').exists():
@@ -103,11 +104,14 @@ def eligible(tree, outputs, profile):
              and all(o.get(k) == v for k, v in profile.output.items())]
     if len(names) != 1:
         return None
+    name = names[0]
+    if profile.application is None:
+        return name, None
 
     def walk(node, output=None):
         if node.get('type') == 'output':
             output = node['name']
-        if (output == names[0] and node.get('focused')
+        if (output == name and node.get('focused')
                 and (node.get('app_id') or '').casefold() == profile.application):
             return output, node['id']
         for child in node.get('nodes', []) + node.get('floating_nodes', []):
@@ -139,12 +143,12 @@ class Focus:
                 return None
             env = dict(os.environ, **self.env)
             outputs = json_cmd('swaymsg', '-t', 'get_outputs', '-r', env=env)
-            match = eligible(json_cmd('swaymsg', '-t', 'get_tree', '-r', env=env), outputs, self.profile)
+            tree = json_cmd('swaymsg', '-t', 'get_tree', '-r', env=env) if self.profile.application else None
+            match = eligible(tree, outputs, self.profile)
             if match:
                 output = next(o for o in outputs if o['name'] == match[0])
                 white = float(output.get('sdr_white_level') or 203) if output.get('hdr') else None
-                # Also restart the stream if HDR or the compositor reference
-                # changes while the same window remains focused.
+                # Restart the stream if HDR or the compositor reference changes.
                 return (*match, white if white and 1 <= white <= 10000 else None)
             return None
         except (OSError, ValueError, KeyError, subprocess.SubprocessError):
@@ -445,7 +449,7 @@ def checked_state(state):
 
 
 class Ambient(threading.Thread):
-    """Own a reversible lease, leaving the ordinary daemon in charge outside games."""
+    """Reserve lamps while capturing the configured output and restore them on release."""
     def __init__(self, manager, profile_path=None):
         super().__init__(name='yeelight-ambient', daemon=True)
         self.manager = manager
@@ -510,6 +514,8 @@ class Ambient(threading.Thread):
             raise ValueError('잘못된 밝기 변경값')
         if len(self.commands) == 24:
             raise ValueError('조명 복원 중입니다. 잠시 후 다시 조절해 주세요')
+        if self.profile.application is None and self.enabled:
+            self.set_enabled(False)
         self.commands.append(data)
         self.manual = self.key
         self.event.set()

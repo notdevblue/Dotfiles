@@ -40,7 +40,7 @@ class ClickButton(Gtk.EventBox):
         super().__init__()
         self.set_visible_window(False)
         self.set_above_child(True)
-        self.button = Gtk.Button(label=label)
+        self.button = Gtk.Button(label=label) if label else Gtk.Button()
         self.add(self.button)
         self.button.show()
         self.active = False
@@ -90,6 +90,21 @@ class ClickButton(Gtk.EventBox):
 
     def get_active(self):
         return self.active
+
+
+class ClickSwitch(ClickButton):
+    def __init__(self, name):
+        super().__init__()
+        self.switch = Gtk.Switch()
+        self.switch.set_can_focus(False)
+        self.button.add(self.switch)
+        self.button.get_style_context().add_class('switch-frame')
+        self.button.get_accessible().set_name(name)
+        self.switch.show()
+
+    def set_active(self, active):
+        self.active = active
+        self.switch.set_active(active)
 
 
 class Panel(Gtk.Application):
@@ -181,7 +196,7 @@ class Panel(Gtk.Application):
         self.problem.get_style_context().add_class('error')
         self.problem.set_no_show_all(True)
         row.pack_start(self.problem, False, False, 0)
-        self.power = ClickButton('꺼짐')
+        self.power = ClickSwitch('전원')
         self.power.set_tooltip_text('전원')
         self.power.connect('clicked', self.power_clicked)
         row.pack_end(self.power, False, False, 0)
@@ -448,11 +463,10 @@ class Panel(Gtk.Application):
         ambient = data.get('ambient', {})
         self.ambient_row.set_visible(bool(ambient.get('available')))
         if not self.ambient_pending:
-            self.ambient.set_active(bool(ambient.get('enabled')))
+            enabled = bool(ambient.get('enabled'))
+            self.ambient.set_active(enabled)
             self.ambient.set_sensitive(bool(ambient.get('available')))
-            self.ambient.set_label({'active': '동기화 중', 'starting': '연결 중', 'restoring': '복원 중',
-                                    'manual': '수동 조절', 'waiting': '대기', 'error': '확인 필요'}.get(
-                                        ambient.get('phase'), '끔'))
+            self.ambient.set_label('켬' if enabled else '끔')
         labels = device_labels(devices)
         issues = []
         for d in targets:
@@ -495,13 +509,9 @@ class Panel(Gtk.Application):
         self.power_on.set_visible(bool(online) and not uniform)
         self.power_off.set_visible(bool(online) and not uniform)
         if uniform:
-            self.show_power_label(confirmed[0] == 'on')
+            self.power.set_active(confirmed[0] == 'on')
         elif not online:
-            self.show_power_label(False)
-
-    def show_power_label(self, active):
-        self.power.set_active(active)
-        self.power.set_label('켜짐' if active else '꺼짐')
+            self.power.set_active(False)
 
     def color_key(self, device):
         pending = device.get('pending') or {}
@@ -631,7 +641,7 @@ class Panel(Gtk.Application):
         if self.syncing or not self.selected or not button.get_sensitive():
             return
         active = not button.get_active()
-        self.show_power_label(active)
+        button.set_active(active)
         self.power_set(button, 'on' if active else 'off')
 
     def power_set(self, _button, value):

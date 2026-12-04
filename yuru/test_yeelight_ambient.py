@@ -59,6 +59,32 @@ class AmbientTests(unittest.TestCase):
         output['name'] = 'DP-10'
         self.assertIsNone(ambient.eligible(tree, [display], profile))
 
+    def test_entire_output_does_not_need_a_focused_window(self):
+        profile = {k: v for k, v in PROFILE.items() if k != 'application'}
+        self.profile.write_text(json.dumps(profile))
+        wide = ambient.Profile.read(self.profile)
+        display = dict(OUTPUT, name='DP-9', active=True, power=True)
+        self.assertEqual(ambient.eligible(None, [display], wide), ('DP-9', None))
+        self.assertIsNone(ambient.eligible(None, [dict(display, power=False)], wide))
+
+    def test_manual_adjustment_switches_entire_output_sync_off(self):
+        profile = dict(PROFILE, application=None)
+        self.profile.write_text(json.dumps(profile))
+        controller = self.manager.ambient = ambient.Ambient(self.manager, self.profile)
+        self.manager.dispatch({'action': 'ambient_set', 'enabled': True})
+        key = ('DP-9', None, None)
+        controller.key = key
+        lamps = controller.reserve({MAC: ADDR[0]})
+        self.assertTrue(controller.keep_running(key, controller.change))
+        self.manager.dispatch(dict(action='adjust', delta=5, id='lamp'))
+        self.assertFalse(controller.enabled)
+        self.assertFalse(controller.keep_running(key, controller.change))
+        self.assertFalse(ambient.Ambient(self.manager, self.profile).enabled)
+        controller.remember(MAC, STATE)
+        with patch.object(lamps[0], 'restore', return_value=STATE):
+            controller.release(lamps)
+        self.assertEqual(self.device.pending[0][:2], ('set_bright', [55, 'smooth', 80]))
+
     def test_sparsely_lit_black_image_ignores_hud(self):
         frame = bytearray(bytes(ambient.SIZE[0] * ambient.SIZE[1] * 3))
         for i in range(60, 240):

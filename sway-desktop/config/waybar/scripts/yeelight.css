@@ -15,6 +15,10 @@ button:hover { background: #35383C; }
 button.active { background: #88D4CC; color: #1E191F; }
 button:focus { outline: 1px solid #88D4CC; outline-offset: -1px; }
 button:disabled, scale:disabled { color: #A69A9F; opacity: 0.5; }
+button.switch-frame, button.switch-frame:hover { background: transparent; padding: 0; }
+switch { background: #2A222B; border: none; padding: 0; min-height: 16px; }
+switch:checked { background: #88D4CC; color: #1E191F; }
+switch slider { background: #E1DBD1; min-width: 15px; min-height: 16px; border: none; }
 scale { padding: 0; }
 scale trough { background: #2A222B; min-height: 3px; border: none; }
 scale highlight { background: #88D4CC; border: none; }
