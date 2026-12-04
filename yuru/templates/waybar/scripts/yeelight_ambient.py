@@ -224,6 +224,39 @@ LUT = [x / 255 / 12.92 if x / 255 <= .04045 else ((x / 255 + .055) / 1.055)**2.4
 GSR_HDR_LUT = [(x / 255)**2.2 for x in range(256)]
 
 
+def foreground_tiles(tiles, exposure):
+    """Find a broad picture surrounded by light, neutral page chrome."""
+    rows, columns = 5, 8
+    rim = {i for i in range(len(tiles))
+           if i // columns in (0, rows - 1) or i % columns in (0, columns - 1)}
+    white = {i for i, (_, (luminance, *rgb)) in enumerate(tiles)
+             if luminance >= .60 * exposure and min(rgb) >= .84 * max(rgb)}
+    if len(white & rim) < len(rim) / 2:
+        return tiles
+
+    # A contrast region has to be connected and substantial. Small dark controls
+    # on a white page should still leave the normal full-screen lighting in effect.
+    remaining = set(range(len(tiles))) - white
+    regions = []
+    while remaining:
+        seed = remaining.pop()
+        region = [seed]
+        for i in region:
+            row, column = divmod(i, columns)
+            for y, x in ((row - 1, column), (row + 1, column), (row, column - 1), (row, column + 1)):
+                neighbor = y * columns + x
+                if 0 <= y < rows and 0 <= x < columns and neighbor in remaining:
+                    remaining.remove(neighbor)
+                    region.append(neighbor)
+        if len(region) >= 5:
+            regions.append((sum(tiles[i][0] for i in region), region))
+    if regions:
+        weight, picture = max(regions, key=lambda item: item[0])
+        if weight >= .18 * sum(weight for weight, _ in tiles):
+            return [tiles[i] for i in picture]
+    return tiles
+
+
 def scene(frame, hdr_white=None, ambient_white=180):
     from PIL import Image
     image = Image.frombytes('RGB', SIZE, frame).resize((56, 25), Image.Resampling.BOX)
@@ -231,8 +264,8 @@ def scene(frame, hdr_white=None, ambient_white=180):
     # below its highlight knee. Restore the brightness scale in linear space
     # before applying the lamp's independent room-light exposure. This does
     # not try to undo the recording's clipped or compressed highlights.
-    decode = (LUT if hdr_white is None
-              else [value * hdr_white / ambient_white for value in GSR_HDR_LUT])
+    exposure = 1.0 if hdr_white is None else hdr_white / ambient_white
+    decode = LUT if hdr_white is None else [value * exposure for value in GSR_HDR_LUT]
     tiles = []
     for row in range(5):
         for column in range(8):
@@ -244,7 +277,7 @@ def scene(frame, hdr_white=None, ambient_white=180):
                     pixels.append((.2126*r + .7152*g + .0722*b, r, g, b))
             core = sorted(pixels)[7:27]  # Discard tiny HUD/flare highlights and deepest local blacks.
             tiles.append((weight, tuple(sum(p[k] for p in core) / len(core) for k in range(4))))
-    ordered = sorted(tiles, key=lambda tile: tile[1][0])
+    ordered = sorted(foreground_tiles(tiles, exposure), key=lambda tile: tile[1][0])
     total = sum(w for w, _ in ordered)
 
     def percentile(fraction):
@@ -262,7 +295,7 @@ def scene(frame, hdr_white=None, ambient_white=180):
     level = min(1, max(0, (light - .006) / .19))**.63
     if light <= .006:
         return (.83, .83, .83), 0
-    selected = [(w, p) for w, p in tiles if p[0] >= max(.006, light*.40)]
+    selected = [(w, p) for w, p in ordered if p[0] >= max(.006, light*.40)]
     rgb = [sum(w * min(1, 4*p[0]+.1) * p[k] / max(.001, max(p[1:])) for w, p in selected) for k in (1, 2, 3)]
     top = max(rgb)
     rgb = [v / top if top else .66 for v in rgb]

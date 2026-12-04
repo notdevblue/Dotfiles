@@ -119,6 +119,24 @@ class AmbientTests(unittest.TestCase):
         self.assertEqual(ambient.scene(bytes([dark_code])*size, 603, 180)[1], 0)
         self.assertGreater(meter(603), .35)
 
+    def test_video_color_can_change_inside_a_bright_page(self):
+        from PIL import Image, ImageDraw
+
+        for white in (None, 603):
+            with self.subTest(hdr_white=white):
+                for rgb, channel in (((12, 35, 90), 2), ((90, 20, 12), 0)):
+                    frame = Image.new('RGB', ambient.SIZE, (248, 248, 248))
+                    ImageDraw.Draw(frame).rectangle((45, 25, 207, 109), fill=rgb)
+                    color, light = ambient.scene(frame.tobytes(), white)
+                    self.assertEqual(color.index(max(color)), channel)
+                    self.assertGreater(color[channel] - min(color), .45)
+                    self.assertLess(light, .8)
+                frame = Image.new('RGB', ambient.SIZE, (248, 248, 248))
+                ImageDraw.Draw(frame).rectangle((48, 35, 64, 44), fill=(60, 30, 5))
+                color, light = ambient.scene(frame.tobytes(), white)
+                self.assertEqual(light, 1)
+                self.assertLess(max(color)-min(color), .03)
+
     def test_music_brightness_precedes_color_and_is_capped(self):
         lamp = ambient.Lamp(self.manager, self.device, LIMITS)
         lamp.music, lamp.send = Mock(), Mock()
