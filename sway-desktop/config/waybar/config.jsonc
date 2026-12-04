@@ -15,6 +15,7 @@
         "group/service-drawer",
         "custom/codex",
         "custom/grok",
+        "custom/claude",
         "custom/yeelight",
         "pulseaudio#microphone",
         "clock"
@@ -92,6 +93,11 @@
         "exec": "python3 $HOME/.config/waybar/scripts/grok-usage.py",
         "return-type": "json",
         "interval": 60
+    },
+    "custom/claude": {
+        "exec": "\"$HOME/.local/bin/yuru-usage\" --waybar-claude",
+        "return-type": "json",
+        "interval": 300
     },
     "pulseaudio#microphone": {
         "format": "{format_source}",

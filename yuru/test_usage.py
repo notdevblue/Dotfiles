@@ -1,5 +1,6 @@
 """Validate untrusted quota payloads and process cleanup without a network/login."""
 import importlib.util
+import json
 from pathlib import Path
 import subprocess
 import unittest
@@ -49,6 +50,55 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(usage.reset_text(99, now=100), 'reset due; refresh to confirm')
         self.assertEqual(usage.reset_text(3700, now=100), 'resets in 1h 0m')
         self.assertIsNone(usage.timestamp('2026-11-07T01:00:00'))
+
+    def test_claude_limits_are_ordered_by_duration_not_slot(self):
+        data = usage.normalize([{'provider': 'claude', 'usage': {
+            'primary': {'usedPercent': 36, 'windowMinutes': 10080},
+            'secondary': {'usedPercent': 18, 'windowMinutes': 300},
+            'tertiary': {'usedPercent': 99, 'windowMinutes': 10080},
+        }}], 'claude')
+        self.assertEqual([(w['label'], w['remaining']) for w in data['windows']],
+                         [('5시간', 82), ('1주일', 64)])
+        self.assertEqual(usage.claude_waybar(data)['text'], 'claude 82% / 64%')
+
+    def test_claude_missing_session_does_not_shift_weekly_or_use_model_quota(self):
+        weekly = {'usedPercent': 0, 'windowMinutes': 10080}
+        for window in ({}, {'primary': weekly}, {'secondary': weekly}):
+            data = usage.normalize([{'provider': 'claude', 'usage': {
+                **window, 'tertiary': {'usedPercent': 42, 'windowMinutes': 10080},
+            }}], 'claude')
+            self.assertIsNone(data['windows'][0]['remaining'])
+            self.assertEqual(usage.claude_waybar(data)['text'],
+                             'claude ? / 100%' if window else 'claude ? / ?')
+        data = usage.normalize([{'provider': 'claude', 'rateWindowLabels': {'secondary': 'Sonnet'},
+                                'usage': {'secondary': weekly}}], 'claude')
+        self.assertEqual(usage.claude_waybar(data)['text'], 'claude ? / ?')
+
+    def test_claude_partial_data_and_expiration_keep_slots_and_reset_only_tooltip(self):
+        data = usage.normalize([{'provider': 'claude', 'usage': {
+            'primary': {'usedPercent': 18, 'windowMinutes': 300, 'resetsAt': '2026-12-04T08:00:00Z'},
+            'secondary': {'usedPercent': True, 'windowMinutes': 10080},
+        }}], 'claude')
+        before = usage.claude_waybar(data, now=0)
+        self.assertEqual(before['text'], 'claude 82% / ?')
+        self.assertEqual(before['class'], 'available')
+        session, weekly = before['tooltip'].splitlines()
+        self.assertRegex(session, r'^5시간 한도 · \d\d/\d\d \d\d:\d\d 초기화$')
+        self.assertEqual(weekly, '1주일 한도 · 초기화 시각 확인 불가')
+        after = usage.claude_waybar(data, now=usage.timestamp('2026-12-04T08:00:00Z'))
+        self.assertEqual((after['text'], after['class']), ('claude ? / ?', 'unavailable'))
+
+    def test_waybar_mode_uses_claude_and_survives_a_fetch_failure(self):
+        with patch.object(usage.sys, 'argv', ['usage.py', '--waybar-claude']), \
+             patch.object(usage, 'Fetcher') as fetcher, \
+             patch('builtins.print') as output:
+            fetcher.return_value.fetch.side_effect = RuntimeError('private diagnostic')
+            usage.main()
+            fetcher.return_value.fetch.assert_called_once_with('claude')
+            fetcher.return_value.close.assert_called_once()
+            rendered = json.loads(output.call_args.args[0])
+            self.assertEqual(rendered['text'], 'claude ? / ?')
+            self.assertNotIn('private diagnostic', str(rendered))
 
     def test_timeout_kills_owned_process_group_and_reaps_child(self):
         process = MagicMock(pid=12345)

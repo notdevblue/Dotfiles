@@ -412,12 +412,15 @@ class OfflineThemeTests(unittest.TestCase):
         service_ids = [item['id'] for item in catalog['services']]
         self.assertEqual(waybar['modules-right'], [
             'group/tray-drawer', 'group/service-drawer', 'custom/codex', 'custom/grok',
-            'custom/yeelight', 'pulseaudio#microphone', 'clock'])
+            'custom/claude', 'custom/yeelight', 'pulseaudio#microphone', 'clock'])
         self.assertEqual(waybar['group/service-drawer']['modules'],
                          ['group/service-handle', *[f'custom/{service_id}' for service_id in service_ids]])
         self.assertEqual({key for key, value in waybar.items()
                           if isinstance(value, dict) and 'exec' in value},
-                         {'custom/yeelight', 'custom/codex', 'custom/grok', *[f'custom/{service_id}' for service_id in service_ids]})
+                         {'custom/yeelight', 'custom/codex', 'custom/grok', 'custom/claude',
+                          *[f'custom/{service_id}' for service_id in service_ids]})
+        self.assertIn('yuru-usage\" --waybar-claude', waybar['custom/claude']['exec'])
+        self.assertEqual(waybar['custom/claude']['interval'], 300)
         for service_id in service_ids:
             module = waybar[f'custom/{service_id}']
             self.assertIn(service_id, module['exec'])

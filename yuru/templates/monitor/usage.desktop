@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=Usage
-Comment=Codex and Grok usage
+Comment=Codex, Grok and Claude usage
 Exec=yuru-usage
 Icon=utilities-system-monitor
 Terminal=false

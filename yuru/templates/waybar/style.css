@@ -54,10 +54,10 @@ menu menuitem { padding: 4px 10px; }
 menu menuitem:hover { background: @MINT@; color: @BG@; }
 menu menuitem:disabled { color: @MUTED@; }
 menu separator { background: @BURGUNDY@; min-height: 1px; margin: 4px 0; }
-#clock, #pulseaudio.microphone, #custom-codex, #custom-grok { padding: 0 10px; margin: 0; }
+#clock, #pulseaudio.microphone, #custom-codex, #custom-grok, #custom-claude { padding: 0 10px; margin: 0; }
 #clock { color: @FG@; }
-#custom-codex, #custom-grok { color: @MINT@; }
-#custom-grok.unavailable { color: @MUTED@; }
+#custom-codex, #custom-grok, #custom-claude { color: @MINT@; }
+#custom-grok.unavailable, #custom-claude.unavailable { color: @MUTED@; }
 #pulseaudio.microphone {
     min-width: 12px;
     color: #EF5350;

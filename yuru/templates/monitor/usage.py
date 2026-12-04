@@ -12,7 +12,9 @@ import subprocess
 import sys
 import threading
 
-PROVIDERS = ('codex', 'grok')
+SOURCES = {'codex': 'cli', 'grok': 'auto', 'claude': 'oauth'}
+PROVIDERS = tuple(SOURCES)
+CLAUDE_WINDOWS = {300: '5시간', 10080: '1주일'}
 INTERVAL = 300
 
 
@@ -39,25 +41,43 @@ def normalize(payload, provider):
     if not isinstance(labels, dict):
         raise ValueError('invalid window labels')
     windows = []
+    claude_windows = {}
     for key in ('primary', 'secondary', 'tertiary'):
         window = usage.get(key)
         if not isinstance(window, dict):
             continue
+        minutes = window.get('windowMinutes')
+        label = labels.get(key)
+        if provider == 'claude':
+            # OAuth can move the weekly window into primary if the session is absent.
+            # Never substitute a model-specific weekly quota for the all-model quota.
+            if (key == 'tertiary' or not isinstance(minutes, (int, float))
+                    or minutes not in CLAUDE_WINDOWS):
+                continue
+            expected_label = 'session' if minutes == 300 else 'weekly'
+            if isinstance(label, str) and label.strip() and label.strip().lower() != expected_label:
+                continue
         used = window.get('usedPercent')
         if isinstance(used, bool) or not isinstance(used, (int, float)):
             continue
-        if not math.isfinite(used) or not 0 <= used <= 100:
+        if not 0 <= used <= 100:
+            if provider == 'claude':
+                continue
             raise ValueError('invalid quota')
-        minutes = window.get('windowMinutes')
-        label = labels.get(key)
+        quota = {'remaining': 100 - used, 'resetsAt': timestamp(window.get('resetsAt'))}
+        if provider == 'claude':
+            claude_windows.setdefault(minutes, quota)
+            continue
         if not isinstance(label, str) or not label.strip():
             if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and minutes > 0:
                 label = f'{minutes / 60:g}h' if minutes % 60 == 0 else f'{minutes:g}m'
             else:
                 label = key
         # Provider strings are plain text and bounded; never interpreted as markup.
-        windows.append({'label': label.lower()[:48], 'remaining': 100 - used,
-                        'resetsAt': timestamp(window.get('resetsAt'))})
+        windows.append({'label': label.lower()[:48], **quota})
+    if provider == 'claude':
+        windows = [{'label': label, **claude_windows.get(minutes, {'remaining': None, 'resetsAt': None})}
+                   for minutes, label in CLAUDE_WINDOWS.items()]
     return {'provider': provider, 'windows': windows,
             'updatedAt': timestamp(usage.get('updatedAt'))}
 
@@ -73,6 +93,23 @@ def reset_text(reset, now=None):
     if days:
         return f'resets in {days}d {hours}h'
     return f'resets in {hours}h {minutes % 60}m' if hours else f'resets in {minutes}m'
+
+
+def claude_waybar(data, now=None):
+    now = now if now is not None else datetime.now(timezone.utc).timestamp()
+    windows = {quota['label']: quota for quota in data['windows']} if data else {}
+    values, details = [], []
+    for label in CLAUDE_WINDOWS.values():
+        quota = windows.get(label, {})
+        remaining, reset = quota.get('remaining'), quota.get('resetsAt')
+        expired = reset is not None and reset <= now
+        values.append(f'{remaining:.0f}%' if remaining is not None and not expired else '?')
+        if reset is None or expired:
+            details.append(f'{label} 한도 · 초기화 시각 확인 불가')
+        else:
+            details.append(f"{label} 한도 · {datetime.fromtimestamp(reset):%m/%d %H:%M} 초기화")
+    return {'text': 'claude ' + ' / '.join(values), 'tooltip': '\n'.join(details),
+            'class': 'unavailable' if values == ['?', '?'] else 'available'}
 
 
 class Fetcher:
@@ -101,8 +138,8 @@ class Fetcher:
             if not candidate.is_file():
                 raise RuntimeError('codexbar is not installed')
             executable = str(candidate)
-        args = [executable, 'usage', '--provider', provider, '--source',
-                'cli' if provider == 'codex' else 'auto', '--no-credits', '--format', 'json']
+        args = [executable, 'usage', '--provider', provider, '--source', SOURCES[provider],
+                '--no-credits', '--format', 'json']
         env = dict(os.environ, CODEXBAR_ALLOW_BROWSER_COOKIE_IMPORT='0')
         with self.lock:
             if self.closed:
@@ -129,10 +166,20 @@ class Fetcher:
 
 
 def main():
+    if '--waybar-claude' in sys.argv:
+        fetcher = Fetcher()
+        try:
+            data = fetcher.fetch('claude')
+        except RuntimeError:
+            data = None
+        finally:
+            fetcher.close()
+        print(json.dumps(claude_waybar(data), ensure_ascii=False))
+        return
     if '--snapshot' in sys.argv:
         fetcher = Fetcher()
         try:
-            with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            with concurrent.futures.ThreadPoolExecutor(max_workers=len(PROVIDERS)) as pool:
                 results = {p: pool.submit(fetcher.fetch, p) for p in PROVIDERS}
                 snapshot = {}
                 for provider, future in results.items():
@@ -155,7 +202,7 @@ def main():
             super().__init__(application_id='dev.yuru.Usage')
             self.window = None
             self.fetcher = Fetcher()
-            self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=2)
+            self.pool = concurrent.futures.ThreadPoolExecutor(max_workers=len(PROVIDERS))
             self.states = {p: {'data': None, 'error': None, 'busy': False} for p in PROVIDERS}
             self.closed = False
 
@@ -169,7 +216,7 @@ def main():
                                                      Gtk.STYLE_PROVIDER_PRIORITY_USER + 1)
             self.window = Gtk.ApplicationWindow(application=self, title='usage')
             self.window.set_name('yuru-usage')
-            self.window.set_default_size(490, 340)
+            self.window.set_default_size(490, 505)
             self.window.set_size_request(380, 260)
             self.window.connect('destroy', self.close)
             self.window.connect('key-press-event', self.key)
@@ -210,12 +257,15 @@ def main():
                 for quota in data['windows']:
                     line = Gtk.Box(spacing=12)
                     line.pack_start(self.label(quota['label']), True, True, 0)
-                    line.pack_end(self.label(f"{quota['remaining']:.0f}% left"), False, False, 0)
+                    remaining = quota['remaining']
+                    line.pack_end(self.label(f'{remaining:.0f}% left' if remaining is not None else '?'),
+                                  False, False, 0)
                     body.pack_start(line, False, False, 0)
-                    bar = Gtk.ProgressBar(fraction=quota['remaining'] / 100)
-                    if quota['remaining'] <= 10:
-                        bar.get_style_context().add_class('low')
-                    body.pack_start(bar, False, False, 0)
+                    if remaining is not None:
+                        bar = Gtk.ProgressBar(fraction=remaining / 100)
+                        if remaining <= 10:
+                            bar.get_style_context().add_class('low')
+                        body.pack_start(bar, False, False, 0)
                     body.pack_start(self.label(reset_text(quota['resetsAt']), 'muted'), False, False, 0)
                 if not data['windows']:
                     body.pack_start(self.label('quota unavailable', 'muted'), False, False, 0)
