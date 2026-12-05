@@ -832,9 +832,17 @@ Grok proxy가 사용 비율을 생략하면 설치된 `~/.local/share/yuru-theme
 이전 로컬 세션 로그 방식으로 되돌리려면 이 변경의 커밋을 `git revert`한다.
 
 Claude는 상세 창과 같은 `yuru-usage` 수집기를 사용해 기존 Claude Code 구독 로그인으로 OAuth
-조회를 5분마다 수행한다. `claude 82% / 64%`의 순서는 5시간 → 1주일이며, 둘 다 전체 모델의
+조회를 5분마다 수행한다. CodexBar가 OAuth 토큰 만료를 명시적으로 보고할 때만 같은 조회에서
+Claude Code의 `/usage`로 한 번 대체한다. 두 시도를 합쳐 최대 40초이며, 네트워크 오류나 rate limit에는
+Claude를 실행하지 않는다. 인증 자체는 Claude Code가 관리한다. 대체 조회도 실패하면 기존과 같이
+`?`를 표시한다. `claude 82% / 64%`의 순서는 5시간 → 1주일이며, 둘 다 전체 모델의
 남은 비율이다. 일부 조회가 안 되면 해당 자리에 `?`를 남기고, 툴팁에는 한도별 초기화 시각만
 보여준다. 브라우저 인증이나 모델별 주간 한도로 대신하지 않는다.
+
+기존 설치에 수집기 변경만 적용하려면 `yuru/`에서
+`python theme.py update --live --only .local/share/yuru-theme/usage.py`를 실행한다.
+실행 중인 Waybar는 다음 갱신에서 파일을 읽고, 상세 Usage는 다시 열면 적용된다.
+이전 OAuth 전용 방식으로 되돌리려면 대체 조회 커밋을 `git revert`한 뒤 같은 선택 갱신을 실행한다.
 
 Grok 인증 갱신은 ACP `initialize` 응답을 받을 때까지 stdin을 유지한다.
 입력을 먼저 닫으면 만료된 인증의 비동기 갱신이 중단될 수 있으므로, 종료 코드만으로 성공을

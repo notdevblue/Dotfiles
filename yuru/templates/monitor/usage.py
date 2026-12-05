@@ -11,11 +11,13 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 
 SOURCES = {'codex': 'cli', 'grok': 'auto', 'claude': 'oauth'}
 PROVIDERS = tuple(SOURCES)
 CLAUDE_WINDOWS = {300: '5시간', 10080: '1주일'}
 INTERVAL = 300
+FETCH_TIMEOUT = 40
 
 
 def timestamp(value):
@@ -112,6 +114,20 @@ def claude_waybar(data, now=None):
             'class': 'unavailable' if values == ['?', '?'] else 'available'}
 
 
+def claude_oauth_expired(output):
+    # The pinned CodexBar CLI reports expiry as a provider error, not a
+    # separate exit code. Do not launch Claude for rate limits or other errors.
+    try:
+        row, = json.loads(output)
+        error = row['error']
+        return (row['provider'] == 'claude' and row['source'] == 'oauth'
+                and error['kind'] == 'provider' and error['code'] == 3
+                and isinstance(error['message'], str)
+                and error['message'].startswith('Claude OAuth token expired.'))
+    except (ValueError, TypeError, KeyError):
+        return False
+
+
 class Fetcher:
     def __init__(self):
         self.lock = threading.Lock()
@@ -138,26 +154,36 @@ class Fetcher:
             if not candidate.is_file():
                 raise RuntimeError('codexbar is not installed')
             executable = str(candidate)
-        args = [executable, 'usage', '--provider', provider, '--source', SOURCES[provider],
+
+        deadline = time.monotonic() + FETCH_TIMEOUT
+        output, status = self.query(executable, provider, SOURCES[provider], deadline)
+        if provider == 'claude' and status == 3 and claude_oauth_expired(output):
+            output, status = self.query(executable, provider, 'cli', deadline)
+        if status:
+            raise RuntimeError('refresh failed; check CLI login')
+        try:
+            return normalize(json.loads(output), provider)
+        except (ValueError, TypeError):
+            raise RuntimeError('usage unavailable') from None
+
+    def query(self, executable, provider, source, deadline):
+        args = [executable, 'usage', '--provider', provider, '--source', source,
                 '--no-credits', '--format', 'json']
         env = dict(os.environ, CODEXBAR_ALLOW_BROWSER_COOKIE_IMPORT='0')
         with self.lock:
             if self.closed:
                 raise RuntimeError('closed')
+            if time.monotonic() >= deadline:
+                raise RuntimeError('request timed out')
             process = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                                        text=True, env=env, start_new_session=True)
             self.processes.add(process)
         try:
             try:
-                output, _ = process.communicate(timeout=40)
+                output, _ = process.communicate(timeout=max(0, deadline - time.monotonic()))
             except subprocess.TimeoutExpired:
                 raise RuntimeError('request timed out') from None
-            if process.returncode:
-                raise RuntimeError('refresh failed; check CLI login')
-            try:
-                return normalize(json.loads(output), provider)
-            except (ValueError, TypeError):
-                raise RuntimeError('usage unavailable') from None
+            return output, process.returncode
         finally:
             self.stop(process)
             process.communicate()

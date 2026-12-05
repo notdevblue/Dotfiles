@@ -100,6 +100,69 @@ class UsageTests(unittest.TestCase):
             self.assertEqual(rendered['text'], 'claude ? / ?')
             self.assertNotIn('private diagnostic', str(rendered))
 
+    def claude_payload(self, source='oauth'):
+        return [{'provider': 'claude', 'source': source,
+                 'rateWindowLabels': {'primary': 'Session', 'secondary': 'Weekly'},
+                 'usage': {'primary': {'usedPercent': 18, 'windowMinutes': 300},
+                           'secondary': {'usedPercent': 36, 'windowMinutes': 10080}}}]
+
+    def claude_expiry(self, message='Claude OAuth token expired. Run `claude login`, then retry.'):
+        return [{'provider': 'claude', 'source': 'oauth',
+                 'error': {'kind': 'provider', 'code': 3, 'message': message}}]
+
+    def probe(self, code, payload):
+        process = MagicMock(returncode=code, pid=12345)
+        process.communicate.return_value = (json.dumps(payload), None)
+        return process
+
+    def probe_sources(self, popen):
+        return [call.args[0][5] for call in popen.call_args_list]
+
+    def test_healthy_claude_uses_only_oauth(self):
+        with patch.object(usage.shutil, 'which', return_value='/fake/codexbar'), \
+             patch.object(usage.subprocess, 'Popen', return_value=self.probe(0, self.claude_payload())) as popen, \
+             patch.object(usage.os, 'killpg'):
+            result = usage.Fetcher().fetch('claude')
+            self.assertEqual(self.probe_sources(popen), ['oauth'])
+            self.assertEqual(usage.claude_waybar(result)['text'], 'claude 82% / 64%')
+
+    def test_expired_oauth_uses_cli_once_within_the_original_deadline(self):
+        oauth = self.probe(3, self.claude_expiry())
+        cli = self.probe(0, self.claude_payload('claude'))
+        with patch.object(usage.shutil, 'which', return_value='/fake/codexbar'), \
+             patch.object(usage.subprocess, 'Popen', side_effect=[oauth, cli]) as popen, \
+             patch.object(usage.os, 'killpg'), \
+             patch.object(usage.time, 'monotonic', side_effect=[100, 100, 101, 107, 108]):
+            fetcher = usage.Fetcher()
+            result = fetcher.fetch('claude')
+            self.assertEqual(self.probe_sources(popen), ['oauth', 'cli'])
+            self.assertEqual(oauth.communicate.call_args_list[0].kwargs['timeout'], 39)
+            self.assertEqual(cli.communicate.call_args_list[0].kwargs['timeout'], 32)
+            self.assertEqual(usage.claude_waybar(result)['text'], 'claude 82% / 64%')
+            self.assertTrue(all(call.kwargs['env']['CODEXBAR_ALLOW_BROWSER_COOKIE_IMPORT'] == '0'
+                                for call in popen.call_args_list))
+            self.assertFalse(fetcher.processes)
+
+    def test_other_oauth_errors_do_not_launch_claude(self):
+        for payload in (self.claude_expiry('Claude API returned HTTP 429'),
+                        self.claude_expiry('Claude OAuth credentials not found.'),
+                        [dict(self.claude_expiry()[0], source='web')],
+                        'unstructured output'):
+            with self.subTest(payload=payload), \
+                 patch.object(usage.shutil, 'which', return_value='/fake/codexbar'), \
+                 patch.object(usage.subprocess, 'Popen', return_value=self.probe(3, payload)) as popen, \
+                 patch.object(usage.os, 'killpg'), self.assertRaisesRegex(RuntimeError, 'refresh failed'):
+                usage.Fetcher().fetch('claude')
+            self.assertEqual(self.probe_sources(popen), ['oauth'])
+
+    def test_failed_cli_fallback_is_not_retried(self):
+        failure = self.probe(3, self.claude_expiry())
+        with patch.object(usage.shutil, 'which', return_value='/fake/codexbar'), \
+             patch.object(usage.subprocess, 'Popen', return_value=failure) as popen, \
+             patch.object(usage.os, 'killpg'), self.assertRaisesRegex(RuntimeError, 'refresh failed'):
+            usage.Fetcher().fetch('claude')
+        self.assertEqual(self.probe_sources(popen), ['oauth', 'cli'])
+
     def test_timeout_kills_owned_process_group_and_reaps_child(self):
         process = MagicMock(pid=12345)
         process.communicate.side_effect = [subprocess.TimeoutExpired('codexbar', 40), ('', '')]
