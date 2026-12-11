@@ -8,7 +8,7 @@
     "spacing": 0,
     "modules-left": ["sway/workspaces"],
     "modules-center": [],
-    "modules-right": ["group/tray-drawer", "group/service-drawer", "custom/codex", "custom/grok", "custom/claude", "custom/yeelight", "pulseaudio#microphone", "clock"],
+    "modules-right": ["group/tray-drawer", "group/service-drawer", "custom/grok", "custom/claude", "custom/yeelight", "pulseaudio#microphone", "clock"],
     "sway/workspaces": {
         "disable-scroll": true,
         "format": "{index}"
@@ -58,11 +58,6 @@
     "tray": {
         "icon-size": 16,
         "spacing": 8
-    },
-    "custom/codex": {
-        "exec": "python3 $HOME/.config/waybar/scripts/codex-usage.py",
-        "return-type": "json",
-        "interval": 60
     },
     "custom/grok": {
         "exec": "python3 $HOME/.config/waybar/scripts/grok-usage.py",

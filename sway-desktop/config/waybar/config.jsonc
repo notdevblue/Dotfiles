@@ -13,7 +13,6 @@
     "modules-right": [
         "group/tray-drawer",
         "group/service-drawer",
-        "custom/codex",
         "custom/grok",
         "custom/claude",
         "custom/yeelight",
@@ -83,11 +82,6 @@
     "tray": {
         "icon-size": 16,
         "spacing": 8
-    },
-    "custom/codex": {
-        "exec": "python3 $HOME/.config/waybar/scripts/codex-usage.py",
-        "return-type": "json",
-        "interval": 60
     },
     "custom/grok": {
         "exec": "python3 $HOME/.config/waybar/scripts/grok-usage.py",

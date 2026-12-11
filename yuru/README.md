@@ -9,7 +9,7 @@ ASCII 느낌은 문자 정렬·짧은 Bash 프롬프트·얇은 경계로 만들
 | 부분 | 구성과 적용 상태 |
 | --- | --- |
 | Sway / SwayFX | 1px 직각 경계, 비활성은 어두운 자주빛·활성은 낮은 채도의 청록색. inner gap 6 / outer gap 2. 기존 타일링·입력·게임·전체화면 설정 유지. |
-| Waybar | 하단 26px, 좌우 24px·아래 12px 여백의 플로팅 배치. 왼쪽 숫자 workspace, 오른쪽 접히는 트레이·Codex·Grok 남은 한도·시각과 기본 마이크 음소거 시 빨간 마이크 빗금 아이콘 표시. Adwaita의 `microphone-disabled-symbolic.svg` 사용. |
+| Waybar | 하단 26px, 좌우 24px·아래 12px 여백의 플로팅 배치. 왼쪽 숫자 workspace, 오른쪽 접히는 트레이·Grok·Claude 남은 한도·시각과 기본 마이크 음소거 시 빨간 마이크 빗금 아이콘 표시. Adwaita의 `microphone-disabled-symbolic.svg` 사용. Codex 한도 표시는 2026-12-11에 제거했다. |
 | Kitty / Bash | Ubuntu Mono, Yuru 16색, 불투명도 0.75, Kitty blur 켬. Bash는 경로와 `$`/`#` 프롬프트. 새 셸부터 반영. |
 | Rofi | 13pt. 입력·일반 행은 어두운 배경에 크림 글자, 선택은 민트 배경에 먹색 글자. |
 | GTK3 / GTK4 | Adwaita 기반 CSS, Ubuntu Mono·D2Coding 10.5pt(14px), dark 선호. 아이콘은 Yuru, 커서는 Adwaita. |
@@ -800,7 +800,7 @@ Waybar 재읽기를 실행한다. ASCII의 background 배치는 유지해도 된
 
 ## Waybar 서비스
 
-트레이 `<` 옆에 `+` 손잡이를 둔다. `+`를 누르면 서비스 이름이 왼쪽으로 나오고 손잡이는 민트 `-`가 된다. `-`를 다시 누르면 접힌다. 시계와 한도 표시의 자리는 그대로다. 이름은 켬/끔 버튼이다. 민트 칸은 실제로 접속되는 상태, 흐린 글자는 꺼진 상태, 분홍 글자는 일부만 올라왔거나 확인에 실패한 상태다. 창은 뜨지 않는다. 이름 위에 커서를 올리면 Codex·Grok 한도처럼 툴팁이 뜬다. 꺼져 있으면 첫 줄이 `꺼짐`이고 이어서 `detail`의 접속 위치가 나온다. 민트일 때는 `켜짐` 다음에 통과한 소켓·앱·업스트림이 나온다. 분홍일 때는 첫 줄이 깨진 단계이고, 이어서 소켓, 앱 유닛, 업스트림 포트가 각각 어떤 상태인지 나온다.
+트레이 `<` 옆에 `+` 손잡이를 둔다. `+`를 누르면 서비스 이름이 왼쪽으로 나오고 손잡이는 민트 `-`가 된다. `-`를 다시 누르면 접힌다. 시계와 한도 표시의 자리는 그대로다. 이름은 켬/끔 버튼이다. 민트 칸은 실제로 접속되는 상태, 흐린 글자는 꺼진 상태, 분홍 글자는 일부만 올라왔거나 확인에 실패한 상태다. 창은 뜨지 않는다. 이름 위에 커서를 올리면 Grok 한도처럼 툴팁이 뜬다. 꺼져 있으면 첫 줄이 `꺼짐`이고 이어서 `detail`의 접속 위치가 나온다. 민트일 때는 `켜짐` 다음에 통과한 소켓·앱·업스트림이 나온다. 분홍일 때는 첫 줄이 깨진 단계이고, 이어서 소켓, 앱 유닛, 업스트림 포트가 각각 어떤 상태인지 나온다.
 
 버튼 목록은 `templates/waybar/services.json` 하나다. 빌드가 이 목록으로 Waybar 모듈을 만든다. 서비스를 더하려면 그 파일에 항목을 추가하고 아래 선택 갱신과 Waybar 재읽기를 실행한다. CSS와 손잡이는 그대로다.
 
@@ -816,19 +816,18 @@ Yeelight 자동 검색, 전원·밝기·색·색온도 조절과 적용·복원�
 ## btop과 AI 사용량
 
 Rofi에서 **btop (Yuru)**와 **Usage**로 실행한다. 터미널 명령은 `btop`, `yuru-usage`다.
-두 창은 필요한 때 열어 타일로 배치한다. Waybar에는 Codex·Grok·Claude 남은 한도를 상시 표시한다.
+두 창은 필요한 때 열어 타일로 배치한다. Waybar에는 Grok·Claude 남은 한도를 상시 표시한다.
+Codex 한도 모듈과 `sway-desktop/config/waybar/scripts/codex-usage.py`는 2026-12-11에 제거했다.
+상세 Usage 창의 Codex 수집은 그대로다.
 
-Waybar의 Codex·Grok 모듈은 기존 `sway-desktop/config/waybar/scripts/`를 사용하며 60초마다 갱신한다.
-Codex는 Usage와 같은 CodexBar CLI 수집기로 로그인된 계정의 한도를 직접 조회한다.
-로컬 세션 로그를 읽지 않으므로 앱을 열거나 대화를 새로 시작할 필요가 없다.
-모니터별 Waybar 인스턴스는 50초 캐시를 공유하고, 저장된 초기화 시각이 지나면 캐시를
-건너뛰어 조회한다. Grok은 주간 한도를 조회해 3분 캐시한다.
+Waybar의 Grok 모듈은 기존 `sway-desktop/config/waybar/scripts/`를 사용하며 60초마다 갱신한다.
+Grok은 주간 한도를 조회해 3분 캐시한다.
 Grok proxy가 사용 비율을 생략하면 설치된 `~/.local/share/yuru-theme/usage.py`의 CodexBar 수집기를
 재사용한다. 생략된 비율을 임의로 0으로 계산하지 않으며, 조회 실패는 `?`로 표시한다.
-툴팁에는 초기화 시각만 표시한다. Codex 한도가 여럿이면 한도별로 한 줄씩 표시하며,
-조회할 수 없으면 `초기화 시각 확인 불가`로 표시한다. 모델 요청은 보내지 않는다.
-복원 시 base desktop의 scripts와 아래 CodexBar CLI·Usage 설치를 준비하고 Codex CLI에
-로그인한다. 기존 Waybar가 다음 실행 주기에 새 스크립트를 읽으며 별도 서비스는 필요 없다.
+툴팁에는 초기화 시각만 표시한다. 조회할 수 없으면 `초기화 시각 확인 불가`로 표시한다.
+모델 요청은 보내지 않는다.
+복원 시 base desktop의 scripts와 아래 CodexBar CLI·Usage 설치를 준비한다.
+기존 Waybar가 다음 실행 주기에 새 스크립트를 읽으며 별도 서비스는 필요 없다.
 이전 로컬 세션 로그 방식으로 되돌리려면 이 변경의 커밋을 `git revert`한다.
 
 Claude는 상세 창과 같은 `yuru-usage` 수집기를 사용해 기존 Claude Code 구독 로그인으로 OAuth
@@ -867,7 +866,7 @@ Waybar 구성 변경은 템플릿에서 수정한 뒤 다음처럼 선택 갱신
 pkill -USR2 -x waybar
 ```
 
-Waybar에서만 숨기려면 템플릿의 `modules-right`에서 해당 `custom/codex`·`custom/grok`·`custom/claude` 항목을
+Waybar에서만 숨기려면 템플릿의 `modules-right`에서 해당 `custom/grok`·`custom/claude` 항목을
 빼고 같은 명령으로 갱신한다. Claude 추가를 되돌리려면 해당 커밋을 되돌리고 같은 명령으로 선택 갱신한 뒤
 열려 있는 Usage 창을 다시 시작한다.
 2026-11-01 두 실제 provider 조회와 Waybar 프로세스 재실행 후 표시를 확인했다.
