@@ -26,6 +26,14 @@
       "on": ["ppwork", "on"],
       "off": ["ppwork", "off"],
       "detail": ["회사 VPN"]
+    },
+    {
+      "id": "hotspot",
+      "kind": "command",
+      "status": ["hotspot", "status"],
+      "on": ["hotspot", "on"],
+      "off": ["hotspot", "off"],
+      "detail": ["Quest-VR", "10.42.0.1"]
     }
   ]
 }

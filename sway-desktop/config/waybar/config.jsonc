@@ -61,7 +61,8 @@
             "group/service-handle",
             "custom/forge",
             "custom/chat",
-            "custom/ppwork"
+            "custom/ppwork",
+            "custom/hotspot"
         ]
     },
     "group/service-handle": {
@@ -140,5 +141,13 @@
         "signal": 8,
         "exec-on-event": false,
         "on-click": "python3 $HOME/.config/waybar/scripts/service-toggle.py ppwork toggle"
+    },
+    "custom/hotspot": {
+        "exec": "python3 $HOME/.config/waybar/scripts/service-toggle.py hotspot",
+        "return-type": "json",
+        "interval": 30,
+        "signal": 8,
+        "exec-on-event": false,
+        "on-click": "python3 $HOME/.config/waybar/scripts/service-toggle.py hotspot toggle"
     }
 }
