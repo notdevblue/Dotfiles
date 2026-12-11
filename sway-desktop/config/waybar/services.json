@@ -33,7 +33,7 @@
       "status": ["hotspot", "status"],
       "on": ["hotspot", "on"],
       "off": ["hotspot", "off"],
-      "detail": ["Quest-VR", "10.42.0.1"]
+      "detail": ["han", "10.42.0.1"]
     }
   ]
 }
