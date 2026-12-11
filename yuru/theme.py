@@ -173,6 +173,7 @@ def deployment(home, output):
         ('waybar/style.css', '.config/waybar/style.css'),
         ('waybar/services.json', '.config/waybar/services.json'),
         ('waybar/scripts/service-toggle.py', '.config/waybar/scripts/service-toggle.py'),
+        ('waybar/scripts/hotspot-bar.py', '.config/waybar/scripts/hotspot-bar.py'),
         ('waybar/scripts/yeelight.py', '.config/waybar/scripts/yeelight.py'),
         ('waybar/scripts/yeelight_ambient.py', '.config/waybar/scripts/yeelight_ambient.py'),
         ('waybar/scripts/yeelight-popup.py', '.config/waybar/scripts/yeelight-popup.py'),

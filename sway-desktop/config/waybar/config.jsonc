@@ -15,6 +15,7 @@
         "group/service-drawer",
         "custom/grok",
         "custom/claude",
+        "custom/hotspot",
         "custom/yeelight",
         "pulseaudio#microphone",
         "clock"
@@ -62,7 +63,6 @@
             "custom/forge",
             "custom/chat",
             "custom/ppwork",
-            "custom/hotspot",
             "custom/wifi"
         ]
     },
@@ -103,6 +103,16 @@
         "on-scroll-up": "true",
         "on-scroll-down": "true"
     },
+    "custom/hotspot": {
+        "tooltip": false,
+        "exec": "/usr/bin/python3 -Es $HOME/.config/waybar/scripts/hotspot-bar.py",
+        "return-type": "json",
+        "interval": 5,
+        "signal": 8,
+        "exec-on-event": false,
+        "on-click": "/usr/bin/python3 -Es $HOME/.config/waybar/scripts/hotspot-bar.py toggle",
+        "on-click-right": "/usr/bin/python3 -Es $HOME/.config/waybar/scripts/hotspot-bar.py toggle"
+    },
     "custom/yeelight": {
         "tooltip": false,
         "exec": "/usr/bin/python3 -Es $HOME/.config/waybar/scripts/yeelight.py watch",
@@ -142,14 +152,6 @@
         "signal": 8,
         "exec-on-event": false,
         "on-click": "python3 $HOME/.config/waybar/scripts/service-toggle.py ppwork toggle"
-    },
-    "custom/hotspot": {
-        "exec": "python3 $HOME/.config/waybar/scripts/service-toggle.py hotspot",
-        "return-type": "json",
-        "interval": 30,
-        "signal": 8,
-        "exec-on-event": false,
-        "on-click": "python3 $HOME/.config/waybar/scripts/service-toggle.py hotspot toggle"
     },
     "custom/wifi": {
         "exec": "python3 $HOME/.config/waybar/scripts/service-toggle.py wifi",

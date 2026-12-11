@@ -28,14 +28,6 @@
       "detail": ["회사 VPN"]
     },
     {
-      "id": "hotspot",
-      "kind": "command",
-      "status": ["hotspot", "status"],
-      "on": ["hotspot", "on"],
-      "off": ["hotspot", "off"],
-      "detail": ["han", "10.42.0.1"]
-    },
-    {
       "id": "wifi",
       "kind": "command",
       "status": ["wifi", "status"],
