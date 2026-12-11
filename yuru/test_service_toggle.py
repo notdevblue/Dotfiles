@@ -29,9 +29,9 @@ class CatalogTests(unittest.TestCase):
             data['services'].append(extra)
         return data
 
-    def test_installed_catalog_is_four_known_services(self):
+    def test_installed_catalog_is_five_known_services(self):
         data = self.catalog()
-        self.assertEqual([item['id'] for item in data['services']], ['forge', 'chat', 'ppwork', 'hotspot'])
+        self.assertEqual([item['id'] for item in data['services']], ['forge', 'chat', 'ppwork', 'hotspot', 'wifi'])
         by_id = {item['id']: item for item in data['services']}
         self.assertEqual(by_id['forge']['app'], 'stable-diffusion.service')
         self.assertEqual(by_id['forge']['upstream'], '100.68.74.109:7861')
@@ -52,7 +52,7 @@ class CatalogTests(unittest.TestCase):
         config = {'group/service-drawer': {'modules': ['group/service-handle']}}
         toggle.apply_catalog(config, data)
         self.assertEqual(config['group/service-drawer']['modules'], [
-            'group/service-handle', 'custom/forge', 'custom/chat', 'custom/ppwork', 'custom/hotspot', 'custom/notes'])
+            'group/service-handle', 'custom/forge', 'custom/chat', 'custom/ppwork', 'custom/hotspot', 'custom/wifi', 'custom/notes'])
         self.assertIn('notes', config['custom/notes']['on-click'])
         self.assertEqual(config['custom/forge']['interval'], 30)
         self.assertEqual(config['custom/notes']['interval'], 30)

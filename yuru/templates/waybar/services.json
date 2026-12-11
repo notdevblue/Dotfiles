@@ -34,6 +34,14 @@
       "on": ["hotspot", "on"],
       "off": ["hotspot", "off"],
       "detail": ["han", "10.42.0.1"]
+    },
+    {
+      "id": "wifi",
+      "kind": "command",
+      "status": ["wifi", "status"],
+      "on": ["wifi", "on"],
+      "off": ["wifi", "off"],
+      "detail": ["YWH", "192.168.0.3"]
     }
   ]
 }
