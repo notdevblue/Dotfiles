@@ -20,7 +20,7 @@ from pathlib import Path
 
 
 ID_RE = re.compile(r"^[a-z][a-z0-9-]{0,31}$")
-RESERVED_IDS = {"service", "service-open", "grok", "tray", "tray-open", "hotspot", "yeelight"}
+RESERVED_IDS = {"service", "service-open", "grok", "tray", "tray-open", "yeelight"}
 SOCKET_KEYS = {"id", "kind", "unit", "stop", "interval", "detail", "app", "upstream"}
 COMMAND_KEYS = {"id", "kind", "status", "on", "off", "interval", "detail"}
 UNIT_RE = re.compile(r"^[a-zA-Z0-9@_.-]+$")

@@ -29,9 +29,9 @@ class CatalogTests(unittest.TestCase):
             data['services'].append(extra)
         return data
 
-    def test_installed_catalog_is_four_known_services(self):
+    def test_installed_catalog_is_five_known_services(self):
         data = self.catalog()
-        self.assertEqual([item['id'] for item in data['services']], ['forge', 'chat', 'ppwork', 'wifi'])
+        self.assertEqual([item['id'] for item in data['services']], ['forge', 'chat', 'ppwork', 'wifi', 'hotspot'])
         by_id = {item['id']: item for item in data['services']}
         self.assertEqual(by_id['forge']['app'], 'stable-diffusion.service')
         self.assertEqual(by_id['forge']['upstream'], '100.68.74.109:7861')
@@ -52,7 +52,7 @@ class CatalogTests(unittest.TestCase):
         config = {'group/service-drawer': {'modules': ['group/service-handle']}}
         toggle.apply_catalog(config, data)
         self.assertEqual(config['group/service-drawer']['modules'], [
-            'group/service-handle', 'custom/forge', 'custom/chat', 'custom/ppwork', 'custom/wifi', 'custom/notes'])
+            'group/service-handle', 'custom/forge', 'custom/chat', 'custom/ppwork', 'custom/wifi', 'custom/hotspot', 'custom/notes'])
         self.assertIn('notes', config['custom/notes']['on-click'])
         self.assertEqual(config['custom/forge']['interval'], 30)
         self.assertEqual(config['custom/notes']['interval'], 30)
@@ -73,7 +73,7 @@ class CatalogTests(unittest.TestCase):
         with self.assertRaises(toggle.CatalogError):
             toggle.load_catalog(path)
         base = self.catalog()
-        base['services'][0]['id'] = 'hotspot'
+        base['services'][0]['id'] = 'yeelight'
         path.write_text(json.dumps(base))
         with self.assertRaises(toggle.CatalogError):
             toggle.load_catalog(path)
@@ -266,17 +266,6 @@ class ListenTableTests(unittest.TestCase):
         self.assertTrue(toggle.proc_listening(text, '127.0.0.1', 3000))
         self.assertTrue(toggle.proc_listening(text, '192.168.0.3', 80))
         self.assertFalse(toggle.proc_listening(text, '10.1.2.3', 3000))
-
-
-class HotspotBarTests(unittest.TestCase):
-    def test_label_matches_the_light_module(self):
-        spec = importlib.util.spec_from_file_location(
-            'hotspot_bar', ROOT / 'templates/waybar/scripts/hotspot-bar.py')
-        bar = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(bar)
-        self.assertEqual(bar.payload('on'), {'text': 'hotspot on', 'class': 'on'})
-        self.assertEqual(bar.payload('off'), {'text': 'hotspot off', 'class': 'off'})
-        self.assertEqual(bar.payload(None)['class'], 'unavailable')
 
 
 if __name__ == '__main__':

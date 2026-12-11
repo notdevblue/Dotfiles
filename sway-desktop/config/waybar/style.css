@@ -67,7 +67,6 @@ menu separator { background: #712F3E; min-height: 1px; margin: 4px 0; }
     background-size: 12px 12px;
 }
 
-#custom-yeelight, #custom-hotspot { padding: 0 10px; color: #88D4CC; }
-#custom-yeelight.off, #custom-yeelight.offline, #custom-yeelight.unavailable,
-#custom-hotspot.off, #custom-hotspot.unavailable { color: #A69A9F; }
-#custom-yeelight:hover, #custom-hotspot:hover { background: #2A222B; }
+#custom-yeelight { padding: 0 10px; color: #88D4CC; }
+#custom-yeelight.off, #custom-yeelight.offline, #custom-yeelight.unavailable { color: #A69A9F; }
+#custom-yeelight:hover { background: #2A222B; }
