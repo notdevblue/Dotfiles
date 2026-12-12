@@ -1,0 +1,89 @@
+#!/usr/bin/python3
+"""Keep Forza Horizon 6's untitled surface off the workspace.
+
+The for_window rule runs before this client requests detached fullscreen, and
+a null title does not stay matched by title="^$". When that surface comes
+back, put it on the scratchpad and return focus to the titled game window.
+"""
+import fcntl
+import os
+from pathlib import Path
+import signal
+
+import i3ipc
+
+CLASS = "steam_app_2483190"
+GAME_TITLE = "Forza Horizon 6"
+TICK = "fh6-hide-untitled:sweep"
+
+
+def each_window(node):
+    yield node
+    for child in node.nodes + node.floating_nodes:
+        yield from each_window(child)
+
+
+def workspace_name(window):
+    workspace = window.workspace()
+    return None if workspace is None else workspace.name
+
+
+def untitled(window):
+    return window.window_class == CLASS and not window.name
+
+
+def hide(ipc, window):
+    # The surface can close between the tree read and this command.
+    ipc.command(
+        f"[con_id={window.id}] inhibit_fullscreen enable, fullscreen disable, move scratchpad")
+
+
+def sweep(ipc):
+    focused_hidden = False
+    game = None
+    for window in each_window(ipc.get_tree()):
+        if window.window_class != CLASS:
+            continue
+        if window.name == GAME_TITLE:
+            game = window
+            continue
+        if not untitled(window):
+            continue
+        if workspace_name(window) == "__i3_scratch" and not window.fullscreen_mode:
+            continue
+        if window.focused:
+            focused_hidden = True
+        hide(ipc, window)
+    if focused_hidden and game is not None and not game.focused:
+        ipc.command(f"[con_id={game.id}] focus")
+
+
+def main():
+    runtime = Path(os.environ["XDG_RUNTIME_DIR"])
+    with (runtime / "fh6-hide-untitled.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            i3ipc.Connection().send_tick(TICK)
+            return
+        ipc = i3ipc.Connection()
+
+        def on_window(_ipc, event):
+            if event.change in ("new", "focus", "title", "fullscreen_mode", "move", "floating"):
+                sweep(ipc)
+
+        def on_tick(_ipc, event):
+            if event.payload == TICK:
+                sweep(ipc)
+
+        ipc.on(i3ipc.Event.WINDOW, on_window)
+        ipc.on(i3ipc.Event.TICK, on_tick)
+        ipc.on(i3ipc.Event.SHUTDOWN, lambda *_: ipc.main_quit())
+        for sig in (signal.SIGINT, signal.SIGTERM):
+            signal.signal(sig, lambda *_: ipc.main_quit())
+        sweep(ipc)
+        ipc.main()
+
+
+if __name__ == "__main__":
+    main()
