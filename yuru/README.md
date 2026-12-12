@@ -820,15 +820,18 @@ Rofi에서 **btop (Yuru)**와 **Usage**로 실행한다. 터미널 명령은 `bt
 Codex 한도 모듈과 `sway-desktop/config/waybar/scripts/codex-usage.py`는 2026-12-11에 제거했다.
 상세 Usage 창의 Codex 수집은 그대로다.
 
-Waybar의 Grok 모듈은 기존 `sway-desktop/config/waybar/scripts/`를 사용하며 60초마다 갱신한다.
-Grok은 주간 한도를 조회해 3분 캐시한다.
-Grok proxy가 사용 비율을 생략하면 설치된 `~/.local/share/yuru-theme/usage.py`의 CodexBar 수집기를
-재사용한다. 생략된 비율을 임의로 0으로 계산하지 않으며, 조회 실패는 `?`로 표시한다.
+Waybar의 Grok 모듈은 기존 `sway-desktop/config/waybar/scripts/grok-usage.py`를 60초마다 실행한다.
+스크립트는 `grok usage --json`으로 주간 한도를 읽고, 남은 비율은 `100 - usedPercent`다.
+정수는 `grok 75%`처럼 소수점을 빼고, 그 외는 소수 한 자리로 `grok 99.8%`처럼 표시한다.
+성공은 3분, 실패는 60초 동안 `~/.cache/waybar/grok-usage.json`에 캐시한다.
+캐시에는 비율·초기화 시각·인증 파일 수정 시각만 두고, 버전 2가 아닌 이전 billing 오류 캐시는 쓰지 않는다.
+조회 실패·예상과 다른 응답·지난 초기화 시각은 `grok ?`로 표시하고, 이전 숫자를 남겨 실패를 가리지 않는다.
 툴팁에는 초기화 시각만 표시한다. 조회할 수 없으면 `초기화 시각 확인 불가`로 표시한다.
-모델 요청은 보내지 않는다.
-복원 시 base desktop의 scripts와 아래 CodexBar CLI·Usage 설치를 준비한다.
+모델 요청과 `auth.json` 쓰기는 하지 않는다. 인증은 Grok CLI가 관리한다.
+이 모듈은 CodexBar를 호출하지 않는다. 상세 Usage 창의 Grok 수집은 기존 CodexBar 경로 그대로다.
+복원 시 `~/.local/bin/grok` 또는 PATH의 Grok CLI가 `grok usage --json`을 지원해야 한다.
 기존 Waybar가 다음 실행 주기에 새 스크립트를 읽으며 별도 서비스는 필요 없다.
-이전 로컬 세션 로그 방식으로 되돌리려면 이 변경의 커밋을 `git revert`한다.
+이전 xAI billing 조회로 되돌리려면 이 변경의 커밋을 `git revert`한다.
 
 Claude는 상세 창과 같은 `yuru-usage` 수집기를 사용해 기존 Claude Code 구독 로그인으로 OAuth
 조회를 5분마다 수행한다. CodexBar가 OAuth 토큰 만료를 명시적으로 보고할 때만 같은 조회에서
@@ -843,19 +846,20 @@ Claude를 실행하지 않는다. 인증 자체는 Claude Code가 관리한다. 
 실행 중인 Waybar는 다음 갱신에서 파일을 읽고, 상세 Usage는 다시 열면 적용된다.
 이전 OAuth 전용 방식으로 되돌리려면 대체 조회 커밋을 `git revert`한 뒤 같은 선택 갱신을 실행한다.
 
-Grok 인증 갱신은 ACP `initialize` 응답을 받을 때까지 stdin을 유지한다.
-입력을 먼저 닫으면 만료된 인증의 비동기 갱신이 중단될 수 있으므로, 종료 코드만으로 성공을
-판단하지 않는다. 응답 성공과 저장된 인증의 유효 기간을 확인한 뒤 billing 조회를 진행한다.
-응답 대기는 최대 20초이며 종료 대기 3초 뒤 남은 자식 프로세스 그룹을 정리한다.
+`grok usage --json` 대기는 최대 20초이며, 시간 초과 시 자식 프로세스 그룹을 종료하고 회수한다.
 세션 생성·모델 요청·자체 인증 파일 쓰기는 하지 않는다.
 
-2026-11-11: 지연 갱신 회귀가 이전 코드에서 실패하고 수정 코드에서 통과함을 확인했다.
-Grok 회귀 11개와 공용 Usage 검증 7개, 실제 CLI initialize·billing 조회,
-Waybar 프로세스 재실행과 기본 symlink·Sway 자동 시작 경로를 확인했다.
-만료 후 갱신 분기는 합성 인증/agent로 검증했으며, 실제 계정 강제 만료·OS 재부팅·재로그인은
-수행하지 않았다. scripts는 base desktop 원본을 직접 사용하므로 별도 템플릿 복사나 새 서비스가
-필요 없다. 되돌릴 때는 인증 갱신 수정 커밋을 `git revert`하고 Waybar를 재실행한다.
-이 경우 이전 EOF 경합도 다시 생길 수 있다.
+2026-12-12: Grok 2.0.15 unified 로그인 뒤 기존 xAI billing 토큰이 만료됐고,
+`grok agent` initialize는 그 토큰을 갱신하지 않아 Waybar가 `grok ?`로 남았다.
+같은 계정의 `grok usage --json`은 주간 한도와 초기화 시각을 반환했다.
+회귀 13개, 실제 CLI 조회, 스크립트 출력 `grok 99.8%`와 툴팁 `초기화: 12/19 11:24`,
+DP-6·DP-5 Waybar의 `grok 99.8%` 표시, `pkill -USR2 -x waybar` 뒤 같은 표시를 확인했다.
+`~/.config/waybar` symlink, `sway-hdr.conf` → `config.detached` → `swaybar_command waybar`
+경로를 확인했다. Waybar 프로세스 재시작, OS 재부팅·재로그인은 수행하지 않았다.
+scripts는 base desktop 원본을 직접 사용하므로 별도 템플릿 복사나 새 서비스가 필요 없다.
+
+2026-11-11 기록: 당시 스크립트는 ACP `initialize`로 xAI 인증을 갱신한 뒤 billing을 조회했다.
+그 절차와 검증은 이 날짜의 이전 커밋에 남아 있다.
 
 Waybar 구성 변경은 템플릿에서 수정한 뒤 다음처럼 선택 갱신한다.
 

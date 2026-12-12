@@ -1,4 +1,4 @@
-"""Exercise quota and ACP refresh without real credentials or network."""
+"""Exercise the Grok plan-limit parser without real credentials or network."""
 import importlib.util
 import json
 import os
@@ -7,154 +7,172 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-import urllib.error
+
 
 spec = importlib.util.spec_from_file_location('grok_usage', Path(__file__).with_name('grok-usage.py'))
 grok = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(grok)
 
 
-class AuthRefreshTests(unittest.TestCase):
+def plan(used=25, period='weekly', status='ok', reset='2099-01-01T00:00:00Z',
+         partial=None):
+    return {
+        'status': status,
+        'plan': 'Ultra',
+        'period': period,
+        'usedPercent': used,
+        'resetsAt': reset,
+        'partialFailure': partial,
+    }
+
+
+class ParseUsageTests(unittest.TestCase):
+    def test_weekly_used_percent_becomes_remaining(self):
+        result = grok.parse_usage(plan())
+        self.assertEqual(result['remaining'], 75)
+        self.assertEqual(result['resets_at'], grok.timestamp('2099-01-01T00:00:00Z'))
+
+    def test_zero_used_is_full_remaining(self):
+        self.assertEqual(grok.parse_usage(plan(0))['remaining'], 100)
+
+    def test_fractional_used_is_kept(self):
+        remaining = grok.parse_usage(plan(0.08484520263561693))['remaining']
+        self.assertAlmostEqual(remaining, 99.91515479736438)
+        self.assertEqual(grok.percent_text(remaining), '99.9')
+
+    def test_whole_percent_drops_the_decimal(self):
+        self.assertEqual(grok.percent_text(75), '75')
+        self.assertEqual(grok.percent_text(100), '100')
+
+    def test_invalid_payloads_are_rejected(self):
+        cases = [
+            plan(status='error'),
+            plan(period='monthly'),
+            plan(partial={'reason': 'stale'}),
+            plan(None),
+            plan(True),
+            plan(-1),
+            plan(101),
+            plan(float('nan')),
+            plan(reset='2000-01-01T00:00:00Z'),
+            {'status': 'ok'},
+            [],
+        ]
+        for payload in cases:
+            with self.subTest(payload=payload), self.assertRaises(grok.Unavailable):
+                grok.parse_usage(payload)
+
+
+class QueryUsageTests(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.home = Path(temporary.name)
-        self.auth = self.home / 'auth.json'
-        self.old = {'auth_mode': 'oidc', 'key': 'expired-test-token',
-                    'expires_at': '2000-01-01T00:00:00Z'}
-        self.auth.write_text(json.dumps({'https://auth.x.ai::test': self.old}))
-        self.cli = self.home / '.local/bin/grok'
-        self.cli.parent.mkdir(parents=True)
-        for name, value in [('AUTH', self.auth), ('REFRESH_TIMEOUT', 1),
-                            ('REFRESH_EXIT_TIMEOUT', 0.1)]:
-            override = patch.object(grok, name, value)
-            override.start()
-            self.addCleanup(override.stop)
-        home = patch.object(grok.Path, 'home', return_value=self.home)
-        home.start()
-        self.addCleanup(home.stop)
+        self.cli = self.home / 'grok'
+        self.pidfile = self.home / 'pid'
+        override = patch.object(grok, 'grok_executable', return_value=str(self.cli))
+        override.start()
+        self.addCleanup(override.stop)
 
-    def agent(self, action):
-        self.cli.write_text('''#!/usr/bin/python3
-import json, os, pathlib, select, sys, time
-home = pathlib.Path(__file__).parents[2]
-(home / 'pid').write_text(str(os.getpid()))
-request = json.loads(sys.stdin.readline())
-assert request['method'] == 'initialize'
-assert sys.argv[1:] == ['agent', '--no-leader', 'stdio']
-# Model async OIDC refresh: receiving EOF during this wait cancels it.
-if select.select([sys.stdin], [], [], 0.08)[0]:
-    assert sys.stdin.read() == ''
-    sys.exit(0)
-''' + action)
+    def install(self, body):
+        self.cli.write_text('#!/usr/bin/env python3\n' + body)
         self.cli.chmod(0o700)
 
     def assert_reaped(self):
-        pid = int((self.home / 'pid').read_text())
+        pid = int(self.pidfile.read_text())
         with self.assertRaises(ProcessLookupError):
             os.kill(pid, 0)
 
-    def test_delayed_refresh_keeps_input_open_and_retries_with_new_token(self):
-        self.agent('''
-auth = {'auth_mode':'oidc', 'key':'renewed-test-token', 'expires_at':'2099-01-01T00:00:00Z'}
-(home / 'auth.json').write_text(json.dumps({'https://auth.x.ai::test':auth}))
-print(json.dumps({'jsonrpc':'2.0', 'method':'notification'}), flush=True)
-response = json.dumps({'jsonrpc':'2.0', 'id':1, 'result':{}}) + '\\n'
-sys.stdout.write(response[:10]); sys.stdout.flush()
-time.sleep(0.02)
-sys.stdout.write(response[10:]); sys.stdout.flush()
-assert sys.stdin.read() == ''
+    def test_json_stdout_is_parsed(self):
+        self.install('''
+import json, sys
+assert sys.argv[1:] == ['usage', '--json']
+print(json.dumps({
+    "status": "ok", "period": "weekly", "usedPercent": 25,
+    "resetsAt": "2099-01-01T00:00:00Z", "partialFailure": None,
+}))
 ''')
-        config = {'creditUsagePercent': 25, 'currentPeriod': {
-            'type': 'USAGE_PERIOD_TYPE_WEEKLY', 'end': '2099-01-01T00:00:00Z'}}
-        with patch.object(grok, 'request_billing', return_value={'config': config}) as billing:
-            result = grok.fetch_quota()
-        billing.assert_called_once_with('renewed-test-token')
-        self.assertEqual(result['remaining'], 75)
-        self.assert_reaped()
+        self.assertEqual(grok.query_usage()['remaining'], 75)
 
-    def test_early_zero_exit_is_not_success(self):
-        self.agent('sys.exit(0)\n')
+    def test_nonzero_exit_is_unavailable(self):
+        self.install('import sys\nsys.exit(1)\n')
         with self.assertRaises(grok.Unavailable):
-            grok.refresh_auth()
-        self.assert_reaped()
+            grok.query_usage()
 
-    def test_initialize_error_is_not_success(self):
-        self.agent("print(json.dumps({'id':1, 'error':{'code':-1}}), flush=True)\nsys.stdin.read()\n")
+    def test_non_json_stdout_is_unavailable(self):
+        self.install('print("not json")\n')
         with self.assertRaises(grok.Unavailable):
-            grok.refresh_auth()
-        self.assert_reaped()
+            grok.query_usage()
 
-    def test_success_response_with_expired_auth_is_rejected(self):
-        self.agent("print(json.dumps({'id':1, 'result':{}}), flush=True)\nsys.stdin.read()\n")
-        with self.assertRaises(grok.Unavailable):
-            grok.refresh_auth()
-        self.assert_reaped()
-
-    def test_partial_line_timeout_kills_and_reaps_unresponsive_agent(self):
-        self.agent("sys.stdout.write('{'); sys.stdout.flush()\ntime.sleep(60)\n")
+    def test_timeout_kills_and_reaps_the_process_group(self):
+        self.install(f'''
+import os, time
+from pathlib import Path
+Path({str(self.pidfile)!r}).write_text(str(os.getpid()))
+time.sleep(60)
+''')
         start = time.monotonic()
-        with patch.object(grok, 'REFRESH_TIMEOUT', 0.2), self.assertRaises(grok.Unavailable):
-            grok.refresh_auth()
+        with patch.object(grok, 'QUERY_TIMEOUT', 0.2), self.assertRaises(grok.Unavailable):
+            grok.query_usage()
         self.assertLess(time.monotonic() - start, 2)
         self.assert_reaped()
 
-    def test_401_refresh_retries_once(self):
-        valid = dict(self.old, key='revoked-test-token', expires_at='2099-01-01T00:00:00Z')
-        renewed = dict(valid, key='renewed-test-token')
-        error = urllib.error.HTTPError(grok.BILLING_URL, 401, 'Unauthorized', {}, None)
-        self.addCleanup(error.close)
-        with patch.object(grok, 'credential', return_value=valid), \
-             patch.object(grok, 'refresh_auth', return_value=renewed) as refresh, \
-             patch.object(grok, 'request_billing', side_effect=[error, error]) as billing:
-            with self.assertRaises(grok.Unavailable):
-                grok.fetch_quota()
-        refresh.assert_called_once_with()
-        self.assertEqual([call.args[0] for call in billing.call_args_list],
-                         ['revoked-test-token', 'renewed-test-token'])
+    def test_missing_cli_is_unavailable(self):
+        missing = patch.object(grok, 'grok_executable',
+                               side_effect=grok.Unavailable('Grok CLI를 찾을 수 없습니다.'))
+        with missing, self.assertRaises(grok.Unavailable):
+            grok.query_usage()
 
 
-class QuotaFallbackTests(unittest.TestCase):
+class CacheTests(unittest.TestCase):
     def setUp(self):
-        self.config = {'currentPeriod': {'type': 'USAGE_PERIOD_TYPE_WEEKLY',
-                                        'end': '2099-11-07T02:24:13Z'}}
-        auth = {'key': 'test-token', 'expires_at': '2099-11-07T02:24:13Z'}
-        credential = patch.object(grok, 'credential', return_value=auth)
-        credential.start()
-        self.addCleanup(credential.stop)
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.home = Path(temporary.name)
+        self.cache = self.home / 'grok-usage.json'
+        self.auth = self.home / 'auth.json'
+        self.auth.write_text('{}')
+        for name, value in [('CACHE', self.cache), ('AUTH', self.auth)]:
+            override = patch.object(grok, name, value)
+            override.start()
+            self.addCleanup(override.stop)
 
-    def fetch(self, config, fallback=23):
-        with patch.object(grok, 'request_billing', return_value={'config': config}), \
-             patch.object(grok, 'codexbar_percent', return_value=fallback) as supplement:
-            return grok.fetch_quota(), supplement.call_count
+    def test_fresh_cache_skips_the_cli(self):
+        grok.save_cache(self.cache, {
+            'version': grok.CACHE_VERSION,
+            'remaining': 75,
+            'resets_at': grok.timestamp('2099-01-01T00:00:00Z'),
+            'checked_at': time.time(),
+            'auth_revision': grok.auth_revision(),
+        })
+        with patch.object(grok, 'fetch_quota', side_effect=AssertionError('cli')):
+            result = grok.status()
+        self.assertEqual(result['text'], 'grok 75%')
+        self.assertEqual(result['tooltip'], '초기화: 01/01 09:00')
 
-    def test_missing_percentage_uses_collector_and_preserves_proxy_reset(self):
-        result, calls = self.fetch(self.config)
-        self.assertEqual(result['remaining'], 77)
-        self.assertEqual(result['resets_at'], grok.timestamp(self.config['currentPeriod']['end']))
-        self.assertEqual(calls, 1)
-        self.assertNotIn('creditUsagePercent', self.config)
+    def test_previous_billing_cache_is_not_reused(self):
+        grok.save_cache(self.cache, {
+            'error': 'old billing failure',
+            'checked_at': time.time(),
+            'auth_revision': grok.auth_revision(),
+        })
+        with patch.object(grok, 'fetch_quota', return_value={
+                'remaining': 75, 'resets_at': grok.timestamp('2099-01-01T00:00:00Z')}):
+            result = grok.status()
+        self.assertEqual(result['text'], 'grok 75%')
 
-    def test_published_zero_does_not_invoke_fallback(self):
-        result, calls = self.fetch(dict(self.config, creditUsagePercent=0))
-        self.assertEqual(result['remaining'], 100)
-        self.assertEqual(calls, 0)
-
-    def test_fallback_failure_does_not_invent_full_quota(self):
-        with patch.object(grok, 'request_billing', return_value={'config': self.config}), \
-             patch.object(grok, 'codexbar_percent', side_effect=grok.Unavailable('unavailable')):
-            with self.assertRaises(grok.Unavailable):
-                grok.fetch_quota()
-
-    def test_invalid_published_percentage_is_rejected(self):
-        for value in (None, True, -1, 101, float('nan')):
-            with self.subTest(value=value), self.assertRaises(grok.Unavailable):
-                self.fetch(dict(self.config, creditUsagePercent=value))
-
-    def test_unknown_or_expired_period_is_still_rejected_after_fallback(self):
-        for period in ({}, {'type': 'USAGE_PERIOD_TYPE_WEEKLY', 'end': '2000-01-01T00:00:00Z'}):
-            with self.subTest(period=period), self.assertRaises(grok.Unavailable):
-                self.fetch({'currentPeriod': period})
+    def test_error_cache_stays_until_it_expires(self):
+        grok.save_cache(self.cache, {
+            'version': grok.CACHE_VERSION,
+            'error': 'Grok 사용량 조회 실패. grok login을 확인하세요.',
+            'checked_at': time.time(),
+            'auth_revision': grok.auth_revision(),
+        })
+        with patch.object(grok, 'fetch_quota', side_effect=AssertionError('cli')):
+            result = grok.status()
+        self.assertEqual(result['text'], 'grok ?')
+        self.assertEqual(result['class'], 'unavailable')
+        self.assertEqual(result['tooltip'], '초기화 시각 확인 불가')
 
 
 if __name__ == '__main__':
