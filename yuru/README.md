@@ -464,7 +464,8 @@ python verify_firefox.py  # build 후 실행, 현재 브라우저와 별도의 �
 원래 검색 엔진과 주소창 검색 handoff는 유지한다.
 2026-12-17 사진 배경을 ASCII 정지 렌더로 바꿨다. theme 테스트 28개와 격리 Firefox 두 번 시작의
 가로·세로 새 탭 실렌더·검색 handoff·사이트 본문 보존을 확인했다. 기본 프로필과 Chrome 설치 디렉터리의
-새 탭 PNG·CSS만 `--only`로 갱신했다. 사용 중인 Firefox 재시작과 Chrome 테마 재선택은 수행하지 않았다.
+새 탭 PNG·CSS만 `--only`로 갱신했다. 같은 날 Chrome은 Load unpacked 재선택으로 `Cached Theme.pak`을 재생성해 실제 새 탭 렌더를 확인했다.
+Chrome은 배경을 원본 크기로 가운데 정렬하므로 좁은 창에서는 오른쪽 캐릭터가 잘린다. 사용 중인 Firefox 재시작은 수행하지 않았다.
 
 [새 탭 가로 미리보기](verification/native-firefox-newtab.png),
 [새 탭 세로 미리보기](verification/native-firefox-newtab-portrait.png).
