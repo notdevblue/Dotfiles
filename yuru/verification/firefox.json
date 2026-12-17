@@ -1,5 +1,5 @@
 {
-  "date": "2026-11-01",
+  "date": "2026-12-17",
   "firefox": "158.0.1",
   "scope": "disposable profile; two native startups; local fixture and built-in New Tab",
   "newtab_capture_sizes": [
@@ -157,14 +157,14 @@
         "idle": {
           "input": {
             "top": 34,
-            "left": 231.43333435058594,
-            "right": 1014.5666351318359,
+            "left": 230,
+            "right": 1016,
             "bottom": 66
           },
           "background": {
             "top": 34,
-            "left": 231.43333435058594,
-            "right": 1014.5666351318359,
+            "left": 230,
+            "right": 1016,
             "bottom": 66
           },
           "resultsBackground": {
@@ -184,20 +184,20 @@
         "open": {
           "input": {
             "top": 34,
-            "left": 231.43333435058594,
-            "right": 1014.5666351318359,
+            "left": 230,
+            "right": 1016,
             "bottom": 66
           },
           "background": {
             "top": 34,
-            "left": 231.43333435058594,
-            "right": 1014.5666351318359,
+            "left": 230,
+            "right": 1016,
             "bottom": 90
           },
           "resultsBackground": {
             "top": 42,
-            "left": 231.43333435058594,
-            "right": 1014.5666351318359,
+            "left": 230,
+            "right": 1016,
             "bottom": 361.9666748046875
           },
           "toolbar": {
@@ -352,14 +352,14 @@
         "idle": {
           "input": {
             "top": 34,
-            "left": 178.43333435058594,
-            "right": 696.5666351318359,
+            "left": 177,
+            "right": 698,
             "bottom": 66
           },
           "background": {
             "top": 34,
-            "left": 178.43333435058594,
-            "right": 696.5666351318359,
+            "left": 177,
+            "right": 698,
             "bottom": 66
           },
           "resultsBackground": {
@@ -379,20 +379,20 @@
         "open": {
           "input": {
             "top": 34,
-            "left": 178.43333435058594,
-            "right": 696.5666351318359,
+            "left": 177,
+            "right": 698,
             "bottom": 66
           },
           "background": {
             "top": 34,
-            "left": 178.43333435058594,
-            "right": 696.5666351318359,
+            "left": 177,
+            "right": 698,
             "bottom": 90
           },
           "resultsBackground": {
             "top": 42,
-            "left": 178.43333435058594,
-            "right": 696.5666351318359,
+            "left": 177,
+            "right": 698,
             "bottom": 440.3666687011719
           },
           "toolbar": {

@@ -18,8 +18,8 @@ ASCII 느낌은 문자 정렬·짧은 Bash 프롬프트·얇은 경계로 만들
 | Dunst / Fcitx5 / gtklock | 알림·입력 후보창·잠금 UI의 색과 글꼴 통일. MSI에는 현재 ASCII 배경의 정지 장면·시계·입력창, LG는 완전한 검정. 실제 세션 lock/unlock은 미검증. |
 | swaynag | 종료 확인·설정 오류 UI. warning/error 색과 글꼴을 기본 설정에 연결. 다음 실행부터 적용. |
 | Code - OSS | 기존 설정에 UI 색·폰트 병합. JSONC·별도 프로필은 자동 병합 대상에서 제외. |
-| Firefox | 직각 UI·Ubuntu Mono/D2Coding 14px와 시마린 새 탭. **사용 중인 프로필은 다음 정상 재시작에 새 글꼴 반영**. 별도 프로필 가로·세로 실렌더 확인. |
-| Chrome | 네이티브 테마의 탭·툴바·주소창 색과 시마린 새 탭 배경. 파일 설치 완료, 최초 테마 선택은 아래 절차 필요. |
+| Firefox | 직각 UI·Ubuntu Mono/D2Coding 14px와 바탕화면과 같은 ASCII 새 탭. **사용 중인 프로필은 다음 정상 재시작에 새 글꼴 반영**. 별도 프로필 가로·세로 실렌더 확인. |
+| Chrome | 네이티브 테마의 탭·툴바·주소창 색과 바탕화면과 같은 ASCII 새 탭 배경. 파일 설치 완료, 최초 테마 선택은 아래 절차 필요. |
 | ChatGPT 데스크톱 | 공식 Appearance 설정의 배경·글자·민트 강조와 UI/코드 폰트. 네이티브 설정 저장 도구 제공. |
 | Steam | Millennium CSS 테마. 라이브러리·설정의 먹색/크림·민트·공통 UI 글꼴과 직각 컨트롤, 상점/커뮤니티 웹 색상. |
 | Discord | BetterDiscord Yuru Kitty. 프사를 유지한 고정폭 UI·먹자주 반투명 배경·민트 강조. Nitro 프로필/장식과 미디어 보존. |
@@ -120,13 +120,13 @@ built-in imagegen으로 만든 원본에서 풍경·옷 주름·마을 등의 �
 [가로 원본](assets/wallpaper-retouched.png) / [프롬프트](assets/wallpaper-retouched-prompt.txt),
 [세로 원본](assets/wallpaper-portrait-retouched.png) / [프롬프트](assets/portrait-wallpaper-retouched-prompt.txt).
 [retouch 생성 기록](assets/retouched-wallpapers.json)의 이전 참조는 파일이 아니라 Git 커밋·SHA로 기록한다.
-현재 정적 fallback·브라우저 새 탭 두 장의 크기·SHA는 [검증 기록](verification/monitors.json)에 있다.
+현재 정적 fallback 두 장의 크기·SHA는 [검증 기록](verification/monitors.json)에 있다.
 
 2026-11-01 미사용 초기/soft 가로·세로 4장과 해당 프롬프트·생성 기록 5개, 중복 컴파일
 미리보기 2장을 삭제했다. 총 11개·12.98MiB이며 Git 이력은 유지한다.
 [삭제 목록·SHA·복원 기준](verification/wallpaper-cleanup.json)을 따른다. 예를 들어 초기 가로는
 `git restore --source=6d5d35b -- assets/wallpaper.png`로 복원한다.
-현재 `scene_assets.json`의 RGB·alpha·문자 격자, `wallpapers.json`의 fallback/새 탭,
+현재 `scene_assets.json`의 RGB·alpha·문자 격자, `wallpapers.json`의 정적 fallback,
 1× 보정 입력, 선택한 겨울 호수 컨셉과 실제 검증 캡처는 유지했다.
 컴파일러는 기본 실행에서 중복 PNG를 만들지 않는다. 필요할 때만
 `python compile_ascii_reference.py --preview /tmp/yuru-reference.png`로 검토본을 생성한다.
@@ -241,7 +241,7 @@ OpenCV·NumPy·Pillow 환경의 `build_character_mattes.py --preview`, 컨셉 �
 시작한다. layer-shell background에서 swaybg 위·Waybar와 앱 창 아래에 표시하며 키보드 포커스·화면 예약
 영역을 사용하지 않는다. 런타임 잠금·준비 신호로 중복 실행과 조기 성공 보고를 막는다.
 설치 SHA·로그는 `~/.local/state/yuru-ascii/`에 저장하고 외부 편집은 자동 덮어쓰지 않는다.
-설치 실패는 되돌린다. 정적 fallback·브라우저 새 탭의 `wallpapers.json`은 별도로 유지하며
+설치 실패는 되돌린다. 정적 fallback의 `wallpapers.json`은 별도로 유지하며
 stop/restore 시 기존 정적 배경이 드러난다.
 
 2026-11-01: **21개 테스트**로 원본 RGB를 빨강으로 바꿔도 배경이 바뀌지 않음, 인물 표본
@@ -456,10 +456,15 @@ python verify_firefox.py  # build 후 실행, 현재 브라우저와 별도의 �
 
 상단 UI는 `chrome://browser/content/browser.xhtml`의 userChrome CSS로 적용한다.
 새 탭은 `about:newtab`·`about:home`만 대상으로 하는 별도 userContent CSS를 사용한다.
-바탕화면과 같은 시마린 배경 위 왼쪽에 520×40px 직각 검색창을 두고,
+바탕화면과 같은 ASCII 배경 위 왼쪽에 520×40px 직각 검색창을 두고,
 큰 Firefox 로고·피드·위젯·날씨 영역은 숨긴다. 설정 버튼은 민트/먹색 직각 버튼으로 유지한다.
-창이 세로로 길면 `wallpapers.json`의 세로 배경을 자동 선택한다.
+배경은 theme build가 `ascii_wallpaper.render_still`로 만든 정지 렌더다. 가로 `newtab.png`(3440×1440)와
+세로 `newtab-portrait.png`(1440×3440)이며 세로 렌더는 gtklock 배경과 같은 바이트다. 사진 위
+어둡게 덮던 그라데이션은 없앴다. 창이 세로로 길면 세로 렌더를 자동 선택한다.
 원래 검색 엔진과 주소창 검색 handoff는 유지한다.
+2026-12-17 사진 배경을 ASCII 정지 렌더로 바꿨다. theme 테스트 28개와 격리 Firefox 두 번 시작의
+가로·세로 새 탭 실렌더·검색 handoff·사이트 본문 보존을 확인했다. 기본 프로필과 Chrome 설치 디렉터리의
+새 탭 PNG·CSS만 `--only`로 갱신했다. 사용 중인 Firefox 재시작과 Chrome 테마 재선택은 수행하지 않았다.
 
 [새 탭 가로 미리보기](verification/native-firefox-newtab.png),
 [새 탭 세로 미리보기](verification/native-firefox-newtab-portrait.png).
@@ -569,12 +574,14 @@ OS 재부팅·재로그인·게임 실행 검증은 미수행이다.
 Chrome은 [공식 네이티브 테마 형식](https://developer.chrome.com/docs/extensions/develop/ui/themes)을 사용한다.
 JavaScript·웹사이트 접근 권한이 없는 색상/배경 전용 테마이며, 파일은 theme install/update에서
 `~/.local/share/yuru-theme/chrome/`에 설치한다. 브라우저 UI 글꼴·모서리와 일반 웹사이트는 변경하지 않는다.
-새 탭은 가로 PNG 한 장을 사용하며 Firefox처럼 세로 배경을 자동 선택하지 않는다.
+새 탭은 Firefox와 같은 가로 ASCII 정지 렌더(`newtab.png`, 설치 이름 `wallpaper.png`) 한 장을 사용하며
+Firefox처럼 세로 배경을 자동 선택하지 않는다.
 
 최초 선택은 Chrome의 `chrome://extensions` → 개발자 모드 → **압축해제된 확장 프로그램을 로드합니다**에서
 위 디렉터리를 선택한다. 이는 [Chrome의 공식 개발용 설치 경로](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#load-unpacked)다.
 `build/` 대신 설치된 고정 경로를 사용해야 재생성 때 경로가 없어지지 않는다.
-팔레트 갱신 뒤에는 같은 Load unpacked 절차로 설치 디렉터리를 다시 선택한다.
+팔레트·배경 갱신 뒤에는 같은 Load unpacked 절차로 설치 디렉터리를 다시 선택한다.
+Chrome은 설치 디렉터리의 `Cached Theme.pak`을 계속 읽으므로 파일 갱신만으로는 새 탭이 바뀌지 않는다.
 선택 후 개발자 모드를 다시 꺼도 테마는 유지된다. 설정 화면도 어둡게 쓰려면 새 탭의
 Chrome 맞춤설정에서 `Dark`를 선택한다. GTK 테마에서 시작하는 경우 `Dark`를 먼저 적용한 뒤 Yuru를 선택한다.
 복원은 Chrome 설정 → 모양에서 `Use Classic` 또는 이전 시스템 테마를 선택한 뒤 theme restore를 실행한다.

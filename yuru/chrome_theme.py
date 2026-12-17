@@ -18,5 +18,6 @@ def finalize(directory):
         if not isinstance(value, str) or not re.fullmatch(r'#[0-9A-Fa-f]{6}', value):
             raise ValueError('Expected rendered Chrome hex color: ' + name)
         data['theme']['colors'][name] = [int(value[i:i + 2], 16) for i in (1, 3, 5)]
-    shutil.copy2(directory.parent / 'wallpaper.png', directory / 'wallpaper.png')
+    # Same ASCII still as the Firefox new tab; the installed name stays for loaded themes.
+    shutil.copy2(directory.parent / 'newtab.png', directory / 'wallpaper.png')
     manifest.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n')

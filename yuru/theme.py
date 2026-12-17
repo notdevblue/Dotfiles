@@ -89,8 +89,11 @@ def build():
                 raise ValueError('Wallpaper must be inside assets: ' + key)
             shutil.copy2(source, out / name)
         # Reuse the desktop's selected glyph grid and character, without a live capture.
+        # Browser new tabs and the lockscreen show the same still as the live desktop.
         from ascii_wallpaper import render_still
-        render_still(1440, 3440).write_to_png(str(out / 'gtklock/background.png'))
+        render_still(3440, 1440).write_to_png(str(out / 'newtab.png'))
+        render_still(1440, 3440).write_to_png(str(out / 'newtab-portrait.png'))
+        shutil.copy2(out / 'newtab-portrait.png', out / 'gtklock/background.png')
         flags = shlex.split(subprocess.check_output(
             ['pkg-config', '--cflags', '--libs', 'gtk+-3.0', 'gmodule-2.0'], text=True))
         subprocess.run(['cc', '-shared', '-fPIC', '-O2', '-Wall', '-Wextra', '-Werror',
@@ -331,8 +334,8 @@ def deployment(home, output):
         css = relative + '/chrome/userChrome.css'
         targets[css] = managed_block(old(css), '@import url("yuru.css");', css=True, prepend=True).encode()
         copy('firefox/userContent.css', relative + '/chrome/yuru-content.css')
-        copy('wallpaper.png', relative + '/chrome/yuru-newtab.png')
-        copy('wallpaper-portrait.png', relative + '/chrome/yuru-newtab-portrait.png')
+        copy('newtab.png', relative + '/chrome/yuru-newtab.png')
+        copy('newtab-portrait.png', relative + '/chrome/yuru-newtab-portrait.png')
         css = relative + '/chrome/userContent.css'
         targets[css] = managed_block(old(css), '@import url("yuru-content.css");', css=True, prepend=True).encode()
         js = relative + '/user.js'

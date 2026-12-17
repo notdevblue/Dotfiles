@@ -175,8 +175,8 @@ def main():
         (profile / 'chrome').mkdir(parents=True)
         shutil.copy2(BUILD / 'firefox/userChrome.css', profile / 'chrome/userChrome.css')
         shutil.copy2(BUILD / 'firefox/userContent.css', profile / 'chrome/userContent.css')
-        shutil.copy2(BUILD / 'wallpaper.png', profile / 'chrome/yuru-newtab.png')
-        shutil.copy2(BUILD / 'wallpaper-portrait.png', profile / 'chrome/yuru-newtab-portrait.png')
+        shutil.copy2(BUILD / 'newtab.png', profile / 'chrome/yuru-newtab.png')
+        shutil.copy2(BUILD / 'newtab-portrait.png', profile / 'chrome/yuru-newtab-portrait.png')
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             port = probe.getsockname()[1]

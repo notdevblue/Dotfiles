@@ -1,5 +1,5 @@
 /* Only Firefox Home/New Tab. Ordinary websites and private-browsing pages
- * retain their own styles. Relative image is deployed from wallpapers.json. */
+ * retain their own styles. Images are the build's ASCII desktop stills. */
 @-moz-document url("about:newtab"), url("about:home") {
   :root {
     color-scheme: dark !important;
@@ -31,9 +31,7 @@
     min-height: 100vh !important;
   }
   body {
-    background-image: linear-gradient(90deg, color-mix(in srgb, @BG@ 82%, transparent),
-                      color-mix(in srgb, @BG@ 24%, transparent)),
-                      url("yuru-newtab.png") !important;
+    background-image: url("yuru-newtab.png") !important;
     background-position: center !important;
     background-size: cover !important;
     background-repeat: no-repeat !important;
@@ -133,9 +131,7 @@
   }
   @media (max-aspect-ratio: 1/1) {
     body {
-      background-image: linear-gradient(180deg, color-mix(in srgb, @BG@ 70%, transparent),
-                        color-mix(in srgb, @BG@ 20%, transparent)),
-                        url("yuru-newtab-portrait.png") !important;
+      background-image: url("yuru-newtab-portrait.png") !important;
     }
   }
 }

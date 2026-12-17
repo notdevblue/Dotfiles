@@ -146,7 +146,7 @@ class OfflineThemeTests(unittest.TestCase):
         self.assertEqual(data['theme']['colors']['toolbar_button_icon'], [136, 212, 204])
         self.assertNotIn('permissions', data)
         self.assertNotIn('background', data)
-        self.assertEqual((self.home / wallpaper).read_bytes(), (self.output / 'wallpaper.png').read_bytes())
+        self.assertEqual((self.home / wallpaper).read_bytes(), (self.output / 'newtab.png').read_bytes())
         theme.restore(self.home)
         self.assertFalse((self.home / manifest).exists())
         self.assertFalse((self.home / wallpaper).exists())
@@ -355,7 +355,7 @@ class OfflineThemeTests(unittest.TestCase):
         updated = theme.deployment(self.home, self.output)
         self.assertIn('.config/mozilla/firefox/test.default/chrome/yuru-content.css', updated)
         self.assertEqual(updated['.config/mozilla/firefox/test.default/chrome/yuru-newtab.png'],
-                         (self.output / 'wallpaper.png').read_bytes())
+                         (self.output / 'newtab.png').read_bytes())
         (profile / 'chrome/userContent.css').write_text('body {color:red;}')
         targets = theme.deployment(self.home, self.output)
         self.assertNotIn('.config/mozilla/firefox/test.default/user.js', targets)
