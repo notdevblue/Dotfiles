@@ -242,7 +242,8 @@ def deployment(home, output):
         settings = f'{directory}/settings.ini'
         targets[settings] = ini_merge(old(settings), {'Settings': {
             'gtk-theme-name': 'Adwaita', 'gtk-font-name': palette['browser_font'] + ' 10.5',
-            'gtk-icon-theme-name': 'Yuru', 'gtk-cursor-theme-name': 'Adwaita',
+            'gtk-icon-theme-name': 'Yuru', 'gtk-cursor-theme-name': 'Shimarin-Cursors',
+            'gtk-cursor-theme-size': '24',
             'gtk-application-prefer-dark-theme': '1'}}).encode()
     for source in (output / 'fcitx5/themes/yuru').iterdir():
         copy(str(source.relative_to(output)), '.local/share/fcitx5/themes/yuru/' + source.name)

@@ -12,7 +12,7 @@ ASCII 느낌은 문자 정렬·짧은 Bash 프롬프트·얇은 경계로 만들
 | Waybar | 하단 26px, 좌우 24px·아래 12px 여백의 플로팅 배치. 왼쪽 숫자 workspace, 오른쪽 접히는 트레이·Grok·Claude 남은 한도·시각과 기본 마이크 음소거 시 빨간 마이크 빗금 아이콘 표시. Adwaita의 `microphone-disabled-symbolic.svg` 사용. Codex 한도 표시는 2026-12-11에 제거했다. |
 | Kitty / Bash | Ubuntu Mono, Yuru 16색, 불투명도 0.75, Kitty blur 켬. Bash는 경로와 `$`/`#` 프롬프트. 새 셸부터 반영. |
 | Rofi | 13pt. 입력·일반 행은 어두운 배경에 크림 글자, 선택은 민트 배경에 먹색 글자. |
-| GTK3 / GTK4 | Adwaita 기반 CSS, Ubuntu Mono·D2Coding 10.5pt(14px), dark 선호. 아이콘은 Yuru, 커서는 Adwaita. |
+| GTK3 / GTK4 | Adwaita 기반 CSS, Ubuntu Mono·D2Coding 10.5pt(14px), dark 선호. 아이콘은 Yuru, 커서는 시마 린(Shimarin-Cursors). |
 | Thunar | GTK 테마와 상세 목록·경로 입력창 사용. 비활성 창의 메뉴바 남은 폭도 같은 배경색으로 통일. |
 | Qt5 / Qt6 | Ubuntu Mono·D2Coding 10.5pt·고정폭 Ubuntu Mono 11pt, Fusion 팔레트와 버전별 QSS. 공통 환경 키는 `QT_QPA_PLATFORMTHEME=qt5ct`. |
 | Dunst / Fcitx5 / gtklock | 알림·입력 후보창·잠금 UI의 색과 글꼴 통일. MSI에는 현재 ASCII 배경의 정지 장면·시계·입력창, LG는 완전한 검정. 실제 세션 lock/unlock은 미검증. |
@@ -347,11 +347,35 @@ gsettings의 `org.gnome.desktop.interface icon-theme`을 저장하며 원래 값
 [아이콘 미리보기](verification/native-icons.png), [GTK 검색·렌더 결과](verification/icons.json),
 [현재 GTK 설정 확인](verification/icons-active.json), [Qt 재실행 결과](verification/icons-qt.json).
 
-마우스 커서는 Adwaita 기본값을 사용한다. 2026-11-04 사용자 요청으로 별도 커서 작업을
-롤백해 생성기·도안·검증 자료와 설치 파일 121개를 제거하고, GTK·Sway·로그인/서비스 환경을
-복원했다. 나머지 Yuru 테마와 최초 설치 백업은 유지한다. 현재 seat와 새 GTK 프로세스,
-새 Bash·서비스 환경 및 시작 파일, 기존 65개 테스트를 확인했다. 실제 OS 재부팅·재로그인은
-수행하지 않았다.
+### 마우스 커서
+
+よすだー의 [ゆるキャン△マウスカーソル ver2.1](https://yosdor.blog.fc2.com/blog-entry-428.html) 중
+시마 린 6종을 쓴다. readme 조건은 사용 자유, 개변·재배포 금지다. ZIP·변환본·미리보기를 저장소에
+넣거나 배포하지 않는다. `ani_cursor.py`는 받은 ZIP을 이 PC에서만 Xcursor로 변환한다.
+원본 화살표(8×14px)가 Adwaita 24(12×20px)보다 작아 1.5배(12×21px)로 확대하며 클릭 지점도 함께
+옮긴다. 이미지는 48×48이지만 기준 크기는 24로 적어, 창 크기 조절 등 Adwaita에서 상속하는
+모양은 원래 크기로 나온다.
+
+배포 페이지에서 ZIP을 직접 받은 뒤 설치한다:
+
+```sh
+/usr/bin/python3 ani_cursor.py ~/Downloads/yurukyan_cursor_ver2.1.zip
+/usr/bin/python3 theme.py update --live --only .config/gtk-3.0/settings.ini --only .config/gtk-4.0/settings.ini
+gsettings set org.gnome.desktop.interface cursor-theme Shimarin-Cursors
+gsettings set org.gnome.desktop.interface cursor-size 24
+swaymsg 'seat * xcursor_theme Shimarin-Cursors 24'
+```
+
+로그인 시 Sway가 `config.d/12-cursor.conf`를 읽어 `XCURSOR_THEME`·`XCURSOR_SIZE`를 앱에 전달하고,
+`session-start`가 D-Bus·systemd 서비스에도 내보낸다. 실행 중이던 앱은 재시작해야 바뀔 수 있다.
+
+원복: `12-cursor.conf`와 `session-start`의 XCURSOR 줄을 지우고 `theme.py`의 커서 이름을 `Adwaita`로
+바꿔 위 선택 갱신을 다시 실행한다. gsettings와 swaymsg에도 같은 이름을 지정하고
+`~/.local/share/icons/Shimarin-Cursors`를 삭제한다.
+
+검증(2026-12-20): 확대 전 변환 결과의 전체 프레임이 원본과 픽셀 일치함을 확인했고, 확대본 6종의
+크기·클릭 지점·프레임 수를 libXcursor로 확인했다. 새 격리 Sway가 설정 파일만으로 커서 환경을
+내보냈다. 실제 재부팅·재로그인과 앱별 화면 표시는 확인하지 않았다.
 
 ## Firefox UI
 
