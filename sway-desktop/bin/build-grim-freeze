@@ -1,25 +1,37 @@
 #!/bin/sh
-# Build the pinned grim fork with integrated frozen region selection.
+# Build the grim fork with integrated frozen region selection.
 set -eu
-commit=b58b43fe1e6edac57b41981d5c793f6ae929f6a9
 script_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
-mkdir -p "${XDG_CACHE_HOME:-$HOME/.cache}"
-build_dir=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/grim-freeze.XXXXXX")
-trap 'rm -rf -- "$build_dir"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' HUP TERM
-git init -q "$build_dir/src"
-git -C "$build_dir/src" remote add origin https://github.com/DreamMaoMao/grimfreeze.git
-git -C "$build_dir/src" fetch --depth 1 origin "$commit"
-git -C "$build_dir/src" checkout --detach -q FETCH_HEAD
-test "$(git -C "$build_dir/src" rev-parse HEAD)" = "$commit"
-git -C "$build_dir/src" apply "$script_dir/../patches/grimfreeze-hide-cursor-before-capture.patch"
-git -C "$build_dir/src" apply "$script_dir/../patches/grimfreeze-hdr-color.patch"
-meson setup "$build_dir/build" "$build_dir/src" --buildtype=release -Dman-pages=disabled
-ninja -C "$build_dir/build" -j "${GRIM_BUILD_JOBS:-4}"
-python3 "$script_dir/../tests/verify-screenshot-color.py" "$build_dir/src" "$build_dir/build"
-target_dir="$HOME/.local/lib/grim-freeze"
-mkdir -p "$target_dir"
-install -m755 "$build_dir/build/grim" "$target_dir/grim.new"
-mv -f "$target_dir/grim.new" "$target_dir/grim"
-printf 'Installed color-managed screenshot capture at %s/grim.\n' "$target_dir"
+. "$script_dir/local-build.sh"
+
+source_url=https://github.com/DreamMaoMao/grimfreeze.git
+lb_name=grim-freeze
+lb_binary=grim
+lb_override=${GRIM_BUILD_OUTPUT:-}
+lb_target=${GRIM_BUILD_OUTPUT:-"$HOME/.local/lib/grim-freeze"}
+# The fork has no release tags yet; follow its default branch until it does.
+lb_follow_head=1
+lb_init_release=HEAD lb_init_commit=b58b43fe1e6edac57b41981d5c793f6ae929f6a9
+
+lb_resolve() {
+    lb_pick "$source_url" "$good_release" "$good_commit" || return 1
+    new_release=$pick_release new_commit=$pick_commit
+}
+
+lb_build() {
+    lb_step "fetch grimfreeze $2"
+    lb_fetch "$source_url" "$3" "$1/src"
+    for patch in grimfreeze-hide-cursor-before-capture.patch grimfreeze-hdr-color.patch; do
+        lb_step "apply $patch"
+        git -C "$1/src" apply "$script_dir/../patches/$patch"
+    done
+    lb_step 'meson setup'
+    meson setup "$1/build" "$1/src" --buildtype=release -Dman-pages=disabled
+    lb_step 'ninja'
+    ninja -C "$1/build" -j "${GRIM_BUILD_JOBS:-4}"
+    lb_step 'verify-screenshot-color.py'
+    python3 "$script_dir/../tests/verify-screenshot-color.py" "$1/src" "$1/build"
+    cp "$1/build/grim" "$1/binary"
+}
+
+lb_run "${XDG_CACHE_HOME:-$HOME/.cache}/grim-freeze.XXXXXX"

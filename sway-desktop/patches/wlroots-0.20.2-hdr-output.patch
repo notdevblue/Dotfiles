@@ -37,14 +37,14 @@ helper and key the rendering cache on the encoding that was actually composed.
  	struct wl_list modes; // wlr_output_mode.link
 --- a/backend/drm/util.c
 +++ b/backend/drm/util.c
-@@ -53,6 +53,7 @@
- void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data) {
- 	struct wlr_output *output = &conn->output;
- 
+@@ -59,6 +59,7 @@ void parse_edid(struct wlr_drm_connector *conn, size_t len, const uint8_t *data)
+ 	output->make = NULL;
+ 	output->model = NULL;
+ 	output->serial = NULL;
 +	output->edid_hdr_static_metadata = (struct wlr_output_edid_hdr_static_metadata){0};
- 	free(output->make);
- 	free(output->model);
- 	free(output->serial);
+ 
+ 	struct di_info *info = di_info_parse_edid(data, len);
+ 	if (info == NULL) {
 @@ -105,6 +106,13 @@
  		output->supported_transfer_functions |= WLR_COLOR_TRANSFER_FUNCTION_ST2084_PQ;
  	}

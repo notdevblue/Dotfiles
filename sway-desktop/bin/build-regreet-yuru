@@ -1,24 +1,32 @@
 #!/bin/sh
-# Keep the packaged ReGreet; build only a pinned presentation-layer variant.
+# Keep the packaged ReGreet; build only a presentation-layer variant.
 set -eu
-commit=290e6f8d65b7034c5b63bc950a20bcf8277ebe5f
 script_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+. "$script_dir/local-build.sh"
+
+source_url=https://github.com/rharish101/ReGreet.git
 cache=${XDG_CACHE_HOME:-$HOME/.cache}/regreet-yuru
-mkdir -p "$cache"
-build_dir=$(mktemp -d "$cache/src.XXXXXX")
-trap 'rm -rf -- "$build_dir"' EXIT
-trap 'exit 130' INT
-trap 'exit 143' HUP TERM
-git init -q "$build_dir"
-git -C "$build_dir" remote add origin https://github.com/rharish101/ReGreet.git
-git -C "$build_dir" fetch --depth 1 origin "$commit"
-git -C "$build_dir" checkout --detach -q FETCH_HEAD
-test "$(git -C "$build_dir" rev-parse HEAD)" = "$commit"
-git -C "$build_dir" apply "$script_dir/../patches/regreet-lock-layout.patch"
-CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${REGREET_BUILD_JOBS:-8}" \
-    cargo build --locked --release --manifest-path "$build_dir/Cargo.toml"
-target_dir="$HOME/.local/lib/regreet-yuru"
-mkdir -p "$target_dir"
-install -m755 "$cache/target/release/regreet" "$target_dir/regreet.new"
-mv -f "$target_dir/regreet.new" "$target_dir/regreet"
-echo "Built $target_dir/regreet; run sway-desktop/bin/install-greetd to apply."
+lb_name=regreet-yuru
+lb_binary=regreet
+lb_override=${REGREET_BUILD_OUTPUT:-}
+lb_target=${REGREET_BUILD_OUTPUT:-"$HOME/.local/lib/regreet-yuru"}
+lb_init_release=0.5.0 lb_init_commit=290e6f8d65b7034c5b63bc950a20bcf8277ebe5f
+
+lb_resolve() {
+    lb_pick "$source_url" "$good_release" "$good_commit" || return 1
+    new_release=$pick_release new_commit=$pick_commit
+}
+
+lb_build() {
+    lb_step "fetch ReGreet $2"
+    lb_fetch "$source_url" "$3" "$1/src"
+    lb_step 'apply regreet-lock-layout.patch'
+    git -C "$1/src" apply "$script_dir/../patches/regreet-lock-layout.patch"
+    lb_step 'cargo build'
+    CARGO_TARGET_DIR="$cache/target" CARGO_BUILD_JOBS="${REGREET_BUILD_JOBS:-8}" \
+        cargo build --locked --release --manifest-path "$1/src/Cargo.toml"
+    cp "$cache/target/release/regreet" "$1/binary"
+}
+
+lb_run "$cache/src.XXXXXX"
+echo 'Run sway-desktop/bin/install-greetd to apply it to the greeter.'

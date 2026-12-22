@@ -12,7 +12,8 @@ ReGreet's separate top clock and central user/session frame, plus its larger
 font and default spacing. `patches/regreet-lock-layout.patch` moves the existing
 clock widget into the form, hides the username row while entering a password,
 and keeps Cancel available to change users/sessions. It changes presentation,
-not authentication. The patch is pinned to [upstream ReGreet 0.5.0](https://github.com/rharish101/ReGreet/tree/0.5.0) commit
+not authentication. The builder follows the newest
+stable release and falls back to the last one that built; it started from [upstream ReGreet 0.5.0](https://github.com/rharish101/ReGreet/tree/0.5.0) commit
 `290e6f8d65b7034c5b63bc950a20bcf8277ebe5f`; the packaged `/usr/bin/regreet`
 remains available for rollback.
 
@@ -49,9 +50,20 @@ session. It enables `greetd.service` and leaves its current process running.
 The next normal logout or boot starts the saved login configuration.
 Do not restart the display-manager service from inside a working desktop.
 
-A later ReGreet/GTK ABI update may require rebuilding the pinned variant. Apply
-the patch to a reviewed newer upstream revision and rerun the native checks
-before changing the pinned version. Ordinary package updates do not overwrite
+A system update can stop the local build from loading. `greeter.sh` then runs
+the packaged `/usr/bin/regreet`, which reads the same `/etc/greetd/regreet.toml`
+and `regreet.css`, when the local file is missing, is not a loadable executable,
+has unresolved libraries or symbol versions, or exits 127. The layout patch is
+absent there, so the clock and form look stock. The reason is in
+`journalctl -t regreet-greeter`. A crash or an incompatible ABI change under an
+unchanged SONAME is not detected. `python3 sway-desktop/tests/verify-greeter.py`
+checks the selection with stubs. Verified 2026-12-23: packaged ReGreet 0.5.0
+started in demo mode with this `regreet.toml` and `regreet.css` in a private
+headless Sway; the fallback selection was checked with stubs only, not at a real
+greetd login.
+
+A later GTK ABI update may require a rebuild: run `build-regreet-yuru`, then
+`install-greetd`. Ordinary package updates do not overwrite
 `/usr/local/lib/regreet-yuru/regreet` or `/etc/greetd` custom files.
 
 ## Verification and rollback

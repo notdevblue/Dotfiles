@@ -1,92 +1,160 @@
 #!/bin/sh
-# Rebuild pinned Sway or SwayFX with the shared detached fullscreen patch.
+# Rebuild Sway or SwayFX with the shared detached fullscreen patch.
 set -eu
 case "${1:-}" in
-    '') flavor=sway; release=1.12; commit=88869399f421d9180dd8b6ed0b5a1f4a3585d252; renderer=pixman ;;
-    --hdr) flavor=sway-hdr; release=1.12; commit=88869399f421d9180dd8b6ed0b5a1f4a3585d252; renderer=vulkan ;;
-    --swayfx) flavor=swayfx; release=0.6; commit=fd71a6bdc061bd633b488ae7b83e8a6981d22f86; renderer=gles2 ;;
+    '') flavor=sway; lb_name=sway-detached; renderer=pixman; label=detached-fs ;;
+    --hdr) flavor=sway-hdr; lb_name=sway-hdr; renderer=vulkan; label=detached-fs-hdr6 ;;
+    --swayfx) flavor=swayfx; lb_name=swayfx-detached; renderer=gles2; label=detached-fs ;;
     *) printf '%s\n' 'Usage: build-sway-detached [--swayfx|--hdr]' >&2; exit 2 ;;
 esac
 if [ "$#" -gt 1 ]; then
     printf '%s\n' 'Usage: build-sway-detached [--swayfx|--hdr]' >&2
     exit 2
 fi
+script_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
+patches=$script_dir/../patches
+tests=$script_dir/../tests
+. "$script_dir/local-build.sh"
+
+# Initial known good versions, used until a build has been recorded.
 if [ "$flavor" = swayfx ]; then
-    pkg-config --exists 'scenefx-0.5 >= 0.5.0' 'scenefx-0.5 < 0.6.0' || {
-        printf '%s\n' 'Install scenefx first: doas pacman -S --needed scenefx' >&2
-        exit 1
-    }
     source_url=https://github.com/wlrfx/swayfx.git
+    lb_init_release=0.6 lb_init_commit=fd71a6bdc061bd633b488ae7b83e8a6981d22f86
 else
     source_url=https://github.com/swaywm/sway.git
-fi
-script_dir=$(CDPATH= cd -- "$(dirname -- "$(readlink -f -- "$0")")" && pwd)
-patch_file="$script_dir/../patches/sway-1.12-detached-fullscreen.patch"
-mkdir -p "$HOME/.cache"
-build_dir=$(mktemp -d "$HOME/.cache/$flavor-detached.XXXXXX")
-trap 'rm -rf -- "$build_dir"' EXIT HUP INT TERM
-
-git clone --depth 1 --branch "$release" "$source_url" "$build_dir/src"
-cd "$build_dir/src"
-test "$(git rev-parse HEAD)" = "$commit"
-if [ "$flavor" = swayfx ]; then
-    # The shared patch's root version hunk targets Sway 1.12, not SwayFX 0.6.
-    git apply --exclude=meson.build "$patch_file"
-    python - <<'PY'
-from pathlib import Path
-p = Path('meson.build')
-s = p.read_text()
-assert s.count("version: '0.6',") == 1
-p.write_text(s.replace("version: '0.6',", "version: '0.6-detached-fs',"))
-PY
-else
-    git apply "$patch_file"
-    git apply "$script_dir/../patches/sway-1.12-background-fallback.patch"
+    lb_init_release=1.12 lb_init_commit=88869399f421d9180dd8b6ed0b5a1f4a3585d252
 fi
 if [ "$flavor" = sway-hdr ]; then
-    git apply "$script_dir/../patches/sway-1.12-sdr-white.patch"
-    git apply "$script_dir/../patches/sway-1.12-windows-scrgb.patch"
-    git apply "$script_dir/../patches/sway-1.12-hdr-output.patch"
-    git apply "$script_dir/../patches/sway-1.12-background-blur.patch"
-    mkdir -p subprojects
-    git clone --depth 1 --branch 0.20.2 https://gitlab.freedesktop.org/wlroots/wlroots.git subprojects/wlroots
-    test "$(git -C subprojects/wlroots rev-parse HEAD)" = d783533489e1f75d6886c2ab5c5960090ef268f8
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-sdr-white.patch"
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-windows-scrgb.patch"
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-hdr-min-luminance.patch"
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-hdr-output.patch"
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-nvidia-delayed-release.patch"
-    git -C subprojects/wlroots apply "$script_dir/../patches/wlroots-0.20.2-background-blur.patch"
-    # Statically link the scoped API extension; leave system wlroots/SwayFX intact.
-    set -- -Dwlroots:default_library=static -Dwlroots:werror=false -Dwlroots:renderers=vulkan,gles2
-else
-    set --
-fi
-# Newer libinput headers add enum values absent in this pinned Sway release.
-meson setup build --prefix=/usr --sysconfdir=/etc --buildtype=release \
-    -Dwerror=false -Ddefault-wallpaper=false -Dman-pages=enabled "$@"
-ninja -C build -j "${SWAY_BUILD_JOBS:-4}"
-SWAY_TEST_RENDERER="$renderer" python tests/verify-detached.py
-if [ "$flavor" = sway-hdr ]; then
-    python "$script_dir/../tests/verify-hdr.py" "$build_dir/src"
-    python "$script_dir/../tests/verify-nvidia-release.py" "$build_dir/src/subprojects/wlroots" "$build_dir/src/build/subprojects/wlroots"
-    SWAY_HDR_TEST_CLIENT="$build_dir/src/build/hdr-test/windows-scrgb-client" python "$script_dir/../tests/verify-hdr-pixels.py" "$build_dir/src/subprojects/wlroots" "$build_dir/src/build/subprojects/wlroots"
-    python "$script_dir/../tests/verify-blur-pixels.py" "$build_dir/src/subprojects/wlroots" "$build_dir/src/build/subprojects/wlroots"
-    python "$script_dir/../tests/verify-background-blur.py" "$build_dir/src"
-    python "$script_dir/../tests/verify-blur-quality.py" --target-only "$build_dir/src/build/sway/sway" "$build_dir/blur-quality"
-    # No patched wlroots shared library or build-cache RPATH may be required.
-    if ldd build/sway/sway | grep -q libwlroots; then
-        printf '%s\n' 'HDR binary unexpectedly depends on shared wlroots' >&2
-        exit 1
+    wlroots_url=https://gitlab.freedesktop.org/wlroots/wlroots.git
+    lb_init_wlr_release=0.20.2 lb_init_wlr_commit=d783533489e1f75d6886c2ab5c5960090ef268f8
+    # The pixel checks need the NVIDIA node; other GPUs may be enumerated first.
+    node=${SWAY_TEST_RENDER_NODE:-${WLR_RENDER_DRM_DEVICE:-}}
+    [ -n "$node" ] || node=$(lb_nvidia_node) || node=
+    if [ -n "$node" ]; then
+        export SWAY_TEST_RENDER_NODE="${SWAY_TEST_RENDER_NODE:-$node}"
+        export WLR_RENDER_DRM_DEVICE="${WLR_RENDER_DRM_DEVICE:-$node}"
     fi
 fi
-if [ "$flavor" = sway-hdr ]; then
-    target_dir="$HOME/.local/lib/sway-hdr"
-else
-    target_dir="$HOME/.local/lib/$flavor-detached"
-fi
-target_dir=${SWAY_BUILD_OUTPUT:-"$target_dir"}
-mkdir -p "$target_dir"
-install -m755 build/sway/sway "$target_dir/sway.new"
-mv -f "$target_dir/sway.new" "$target_dir/sway"
-printf 'Installed detached %s at %s/sway.\n' "$flavor" "$target_dir"
+lb_binary=sway
+lb_override=${SWAY_BUILD_OUTPUT:-}
+lb_target=${SWAY_BUILD_OUTPUT:-"$HOME/.local/lib/$lb_name"}
+
+lb_resolve() {
+    lb_pick "$source_url" "$good_release" "$good_commit" || return 1
+    new_release=$pick_release new_commit=$pick_commit
+    [ "$flavor" = sway-hdr ] || return 0
+    # The chosen Sway decides which wlroots series it builds against.
+    lb_fetch "$source_url" "$new_commit" "$lb_work/probe" ||
+        { lb_add_note "cannot fetch Sway $new_release"; return 1; }
+    range=$(sed -n "s/^wlroots_version = \['>=\([0-9.]*\)', '<\([0-9.]*\)'\]\$/\1 \2/p" \
+        "$lb_work/probe/meson.build")
+    [ -n "$range" ] ||
+        { lb_add_note "cannot read the wlroots requirement of Sway $new_release"; return 1; }
+    lb_pick "$wlroots_url" "$good_wlr_release" "$good_wlr_commit" "${range% *}" "${range#* }" || return 1
+    new_wlr_release=$pick_release new_wlr_commit=$pick_commit
+}
+
+apply_patch() {
+    lb_step "apply $2"
+    git -C "$1" apply "$patches/$2"
+}
+
+# An upstream fix that newer patch releases already contain. Skip it only when it
+# reverses cleanly, which means the tree has exactly this change.
+apply_backport() {
+    lb_step "apply $2"
+    if git -C "$1" apply --reverse --check "$patches/$2" 2>/dev/null; then
+        lb_say "$2 is already upstream; skipping"
+    else
+        git -C "$1" apply "$patches/$2"
+    fi
+}
+
+# Sway patches carry version hunks that only fit 1.12. Skip those hunks and set
+# the label here; every code hunk must still apply without fuzz.
+apply_sway_patch() {
+    lb_step "apply $1"
+    git apply --exclude=meson.build "$patches/$1"
+}
+
+lb_build() {
+    dir=$1
+    lb_step "fetch $flavor $2"
+    lb_fetch "$source_url" "$3" "$1/src"
+    cd "$1/src"
+    if [ "$flavor" = swayfx ]; then
+        lb_step 'check the scenefx version required by SwayFX'
+        scenefx=$(sed -n "s/.*dependency('scenefx-\([0-9]*\.[0-9]*\)'.*/\1/p" meson.build | sed -n 1p)
+        test -n "$scenefx"
+        pkg-config --exists "scenefx-$scenefx >= $scenefx.0" \
+            "scenefx-$scenefx < ${scenefx%.*}.$((${scenefx#*.} + 1)).0" || {
+            lb_say "Install scenefx $scenefx first: doas pacman -S --needed scenefx"
+            exit 1
+        }
+    fi
+    apply_sway_patch sway-1.12-detached-fullscreen.patch
+    [ "$flavor" = swayfx ] || apply_sway_patch sway-1.12-background-fallback.patch
+    if [ "$flavor" = sway-hdr ]; then
+        apply_sway_patch sway-1.12-sdr-white.patch
+        apply_sway_patch sway-1.12-windows-scrgb.patch
+        apply_sway_patch sway-1.12-hdr-output.patch
+        apply_sway_patch sway-1.12-background-blur.patch
+    fi
+    lb_step 'set the version label'
+    python3 -I - "$2-$label" <<'PY'
+import re, sys
+from pathlib import Path
+p = Path('meson.build')
+text, count = re.subn(r"(?m)^(\tversion: ')[^']*(',)$",
+                      lambda match: match[1] + sys.argv[1] + match[2], p.read_text(), count=1)
+assert count == 1
+p.write_text(text)
+PY
+    if [ "$flavor" = sway-hdr ]; then
+        lb_step "fetch wlroots $4"
+        mkdir -p subprojects
+        lb_fetch "$wlroots_url" "$5" subprojects/wlroots
+        apply_patch subprojects/wlroots wlroots-0.20.2-sdr-white.patch
+        apply_patch subprojects/wlroots wlroots-0.20.2-windows-scrgb.patch
+        apply_backport subprojects/wlroots wlroots-0.20.2-hdr-min-luminance.patch
+        apply_patch subprojects/wlroots wlroots-0.20.2-hdr-output.patch
+        apply_patch subprojects/wlroots wlroots-0.20.2-nvidia-delayed-release.patch
+        apply_patch subprojects/wlroots wlroots-0.20.2-background-blur.patch
+        # Statically link the scoped API extension; leave system wlroots/SwayFX intact.
+        set -- -Dwlroots:default_library=static -Dwlroots:werror=false -Dwlroots:renderers=vulkan,gles2
+    else
+        set --
+    fi
+    lb_step 'meson setup'
+    # Newer libinput headers add enum values absent in older Sway releases.
+    meson setup build --prefix=/usr --sysconfdir=/etc --buildtype=release \
+        -Dwerror=false -Ddefault-wallpaper=false -Dman-pages=enabled "$@"
+    lb_step 'ninja'
+    ninja -C build -j "${SWAY_BUILD_JOBS:-4}"
+    lb_step 'verify-detached.py'
+    SWAY_TEST_RENDERER="$renderer" python tests/verify-detached.py
+    if [ "$flavor" = sway-hdr ]; then
+        lb_step 'verify-hdr.py'
+        python "$tests/verify-hdr.py" "$dir/src"
+        lb_step 'verify-nvidia-release.py'
+        python "$tests/verify-nvidia-release.py" "$dir/src/subprojects/wlroots" "$dir/src/build/subprojects/wlroots"
+        lb_step 'verify-hdr-pixels.py'
+        SWAY_HDR_TEST_CLIENT="$dir/src/build/hdr-test/windows-scrgb-client" \
+            python "$tests/verify-hdr-pixels.py" "$dir/src/subprojects/wlroots" "$dir/src/build/subprojects/wlroots"
+        lb_step 'verify-blur-pixels.py'
+        python "$tests/verify-blur-pixels.py" "$dir/src/subprojects/wlroots" "$dir/src/build/subprojects/wlroots"
+        lb_step 'verify-background-blur.py'
+        python "$tests/verify-background-blur.py" "$dir/src"
+        lb_step 'verify-blur-quality.py'
+        python "$tests/verify-blur-quality.py" --target-only "$dir/src/build/sway/sway" "$dir/blur-quality"
+        # No patched wlroots shared library or build-cache RPATH may be required.
+        lb_step 'check for a shared wlroots dependency'
+        if ldd build/sway/sway | grep -q libwlroots; then
+            lb_say 'HDR binary unexpectedly depends on shared wlroots'
+            exit 1
+        fi
+    fi
+    cp build/sway/sway "$dir/binary"
+}
+
+lb_run "$HOME/.cache/$flavor-detached.XXXXXX"

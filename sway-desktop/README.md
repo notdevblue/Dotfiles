@@ -140,7 +140,7 @@ Open pavucontrol from Rofi for volume,
 output devices and microphone settings.
 greetd runs ReGreet inside a small stock Sway on tty1. The MSI portrait panel
 uses the same ASCII scene, 64px clock, date and raised input panel as gtklock;
-the LG OLED stays off while MSI is connected. A pinned ReGreet layout patch
+the LG OLED stays off while MSI is connected. A local ReGreet layout patch
 keeps the clock and form together while retaining upstream authentication.
 Build, install, verification and rollback are in [the login guide](docs/login.md).
 The installer enables greetd for the next boot and refreshes its files without
@@ -150,6 +150,17 @@ restarting the active service or ending the desktop session.
 Without that profile it defaults to the local SwayFX/GLES build. Explicit
 `SWAYFX=1`, `SWAYFX=0` and `SWAY_STOCK=1` preserve the recovery paths.
 Original Sway fallback modes use Vulkan.
+
+A local build can stop loading when a system update changes a shared library.
+`start-sway` therefore skips a candidate whose binary or config is missing, or
+whose libraries or symbol versions `ldd` cannot resolve, in the order HDR,
+SwayFX, previous custom Sway, `/usr/bin/sway`. It reports the reason on stderr
+and in the journal (`journalctl -t start-sway`) and keeps one line in
+`~/.local/state/local-builds/session-fallback`; a normal selection removes that
+file; `--validate`, `--version`, `--help` and `--get-socketpath` leave it alone.
+A crash after startup, or an incompatible ABI change under an unchanged SONAME,
+is not detected. `python3 sway-desktop/tests/verify-start-sway.py` checks these
+paths with stub compositors and really unresolvable libraries.
 The shared LG/MSI base configuration stays in SDR for recovery; the private HDR
 profile overrides the LG output only after including the shared configuration.
 These rules live in `config/sway/config.d/15-displays.conf`, after nwg-displays'
@@ -279,8 +290,9 @@ doas pacman -S --needed git gcc pkgconf meson ninja libpng libjpeg-turbo pixman 
 sh sway-desktop/bin/build-grim-freeze
 ```
 
-The builder pins commit `b58b43fe1e6edac57b41981d5c793f6ae929f6a9`, applies the cursor
-and HDR patches, runs the real C conversion/PNG checks, and installs
+The builder follows the fork's newest release tag, or its default branch while it
+has none ([version selection](#local-build-versions)), applies the cursor and HDR
+patches, runs the real C conversion/PNG checks, and installs
 `~/.local/lib/grim-freeze/grim`; runtime never depends on the temporary build
 directory. Restore this binary before using the screenshot binding. Existing
 `~/.config/sway` symlinks load the saved binding on every Sway start. No daemon
@@ -341,10 +353,13 @@ reboot/relogin and monitor disconnect/reconnect were not performed for this chan
 
 ## HDR with adjustable SDR brightness
 
-`build-sway-detached --hdr` rebuilds pinned Sway 1.12 with the existing detached
-fullscreen patch, `patches/sway-1.12-sdr-white.patch` and a statically linked,
-patched wlroots 0.20.2. It installs `~/.local/lib/sway-hdr/sway`; system wlroots
-and SwayFX remain independent. The new output command `sdr_white_level` accepts
+`build-sway-detached --hdr` rebuilds Sway with the existing detached fullscreen
+patch, `patches/sway-1.12-sdr-white.patch` and a statically linked, patched
+wlroots ([version selection](#local-build-versions)). The wlroots patches are
+named after 0.20.2, where they were written, and apply unchanged to 0.20.3; the
+minimum-luminance fix is already upstream in 0.20.3 and is skipped there. It
+installs `~/.local/lib/sway-hdr/sway`; system wlroots and SwayFX remain
+independent. The new output command `sdr_white_level` accepts
 1–1000 cd/m² or `default` (203). It adjusts SDR content on PQ outputs while
 preserving native PQ/extended-linear luminance and leaving SDR outputs unchanged.
 Custom SDR brightness uses composited cursors so cursor brightness matches SDR.
@@ -560,13 +575,14 @@ ln -sfn "$HOME/dotfiles/sway-desktop/bin/build-sway-detached" "$HOME/.local/bin/
 ~/.local/bin/build-sway-detached --swayfx
 ```
 
-The builder pins SwayFX 0.6 at `fd71a6bdc061bd633b488ae7b83e8a6981d22f86`, applies
-`patches/sway-1.12-detached-fullscreen.patch` except its Sway version hunk, and
-labels the binary `0.6-detached-fs`. It uses the system `scenefx-0.5` library;
-no build-cache library is needed after installation. It runs the shared isolated
-fullscreen integration test with GLES before replacing the binary. To rebuild
-the older Vulkan fallback, run `build-sway-detached` without arguments; this pins
-Sway 1.12 at `88869399f421d9180dd8b6ed0b5a1f4a3585d252` and tests with pixman.
+The builder applies `patches/sway-1.12-detached-fullscreen.patch` except its Sway
+version hunk and labels the binary `<release>-detached-fs`
+([version selection](#local-build-versions)). It uses the system SceneFX library
+that the chosen SwayFX release requires (`scenefx-0.5` for 0.6.x); no build-cache
+library is needed after installation. It runs the shared isolated fullscreen
+integration test with GLES before replacing the binary. To rebuild the older
+Vulkan fallback, run `build-sway-detached` without arguments; this builds Sway the
+same way and tests with pixman.
 The shared patch ports the idea from upstream PR #4255, adding validation,
 state resynchronization, XDG output-move suppression while detached, and IPC
 state fields. Rebuild after a wlroots or SceneFX ABI change.
@@ -594,6 +610,36 @@ rule. Three Kitty windows matched app ID `kitty`; both monitors were active at
 0.95. OS reboot/login, real Chrome fullscreen UI, VRR behavior and gaming
 performance have not been verified with SwayFX; individual live-window opacity
 and blur values were not directly queried.
+
+## Local build versions
+
+`build-sway-detached`, `build-grim-freeze` and `build-regreet-yuru` share
+`bin/local-build.sh`. Each run first tries the newest stable upstream release:
+release candidates and betas are ignored, HDR takes the newest wlroots patch
+release that the chosen Sway accepts, and grim-freeze follows its default branch
+while the fork has no tags. If lookup, fetch, patching (no fuzz), building or any
+check fails, it builds the last successful version instead. Until a build has been
+recorded, that is Sway 1.12 with wlroots 0.20.2, SwayFX 0.6, ReGreet 0.5.0 and
+grimfreeze `b58b43f`. A builder never goes back behind that version, and does not
+trust a tag that now names a different commit.
+
+Exit status 0 means a fully checked binary was installed; any other status leaves
+the previous binary in place. A second run of the same builder waits for the
+first one. Success writes
+`~/.local/state/local-builds/<name>.json` (`sway-hdr`, `swayfx-detached`,
+`sway-detached`, `grim-freeze`, `regreet-yuru`) with `release`, `commit` (HDR also
+`wlroots_release`, `wlroots_commit`), `binary_sha256`, `built_at`, `fallback` and
+`fallback_reason`. `fallback: true` means the newest upstream release was not
+what got installed.
+
+To build elsewhere without touching the installed binary or the record, set
+`SWAY_BUILD_OUTPUT`, `GRIM_BUILD_OUTPUT` or `REGREET_BUILD_OUTPUT` to a directory.
+The builders put `/usr/bin` first in `PATH` and need no graphical session; HDR
+checks use the NVIDIA render node, found by driver name, unless
+`SWAY_TEST_RENDER_NODE` or `WLR_RENDER_DRM_DEVICE` is set. To return to an older
+version, edit `release` and `commit` in the record; a newer upstream release is
+still tried first. `python3 sway-desktop/tests/verify-local-builds.py` checks
+selection and fallback offline with throwaway repositories.
 
 ## Gaming
 

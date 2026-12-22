@@ -40,33 +40,97 @@ session_profile=${SWAY_SESSION:-}
 if [ -z "$session_profile" ] && [ -r "$HOME/.config/sway-session" ]; then
     IFS= read -r session_profile < "$HOME/.config/sway-session" || :
 fi
-if [ "${SWAY_STOCK:-0}" != 1 ] && [ -z "${SWAYFX+x}" ] &&
-    [ "$session_profile" = hdr ]; then
-    if [ ! -x "$HOME/.local/lib/sway-hdr/sway" ] || [ ! -r "$HOME/.config/sway-hdr.conf" ]; then
-        printf '%s\n' 'HDR session files are missing; rebuild with build-sway-detached --hdr or select SWAYFX=1 for recovery.' >&2
-        exit 1
+# Requested build first, then SwayFX, the previous custom Sway and system Sway.
+# A local build can stop loading after a system library update; skip it then.
+requested=swayfx
+explicit=0
+if [ "${SWAY_STOCK:-0}" = 1 ]; then
+    requested=stock
+elif [ -n "${SWAYFX+x}" ]; then
+    [ "${SWAYFX:-1}" != 0 ] || requested=detached
+    explicit=1
+elif [ "$session_profile" = hdr ]; then
+    requested=hdr
+    explicit=1
+elif [ "$session_profile" = swayfx ]; then
+    explicit=1
+fi
+
+# Queries such as --validate or --version do not start a session, so they must
+# not change the record of the last real one.
+query=0
+for argument in "$@"; do
+    case $argument in
+        --validate|--version|--help|--get-socketpath) query=1 ;;
+        --*|-c*) ;;
+        # A short option cluster; what follows "c" is the config path.
+        -*) case ${argument%%c*} in *[Cvh]*) query=1 ;; esac ;;
+    esac
+done
+
+state_dir=$HOME/.local/state/local-builds
+fallback_reason=
+
+# usable BINARY CONFIG: true if this candidate can start. A missing build is only
+# worth reporting when it was asked for; the default order just skips it.
+usable() {
+    problem=
+    if [ ! -x "$1" ]; then
+        problem="$1 is missing"
+    elif [ ! -r "$2" ]; then
+        problem="$2 is missing"
+    elif [ -x /usr/bin/ldd ]; then
+        # ldd finds missing libraries and symbol versions, and refuses empty or
+        # truncated files. Trust a refusal only while ldd works on a system binary.
+        if report=$(/usr/bin/ldd "$1" 2>&1); then loads=1; else loads=0; fi
+        problem=$(printf '%s\n' "$report" | /usr/bin/grep -m 1 'not found' | /usr/bin/tr -d '\t')
+        if [ -n "$problem" ]; then
+            problem="$1: $problem"
+        elif [ "$loads" = 0 ] && [ "$(/usr/bin/head -c 2 "$1" 2>/dev/null)" != '#!' ] &&
+            /usr/bin/ldd /usr/bin/setpriv >/dev/null 2>&1; then
+            problem="$1 is not a loadable executable"
+        fi
     fi
+    if [ -n "$problem" ] && { [ "$explicit" = 1 ] || [ -e "$1" ]; }; then
+        fallback_reason="${fallback_reason:+$fallback_reason; }$problem"
+    fi
+    explicit=0
+    [ -z "$problem" ]
+}
+
+# launch BINARY [ARGUMENT...] records a fallback and replaces this script. Nothing
+# here may stop a login, so every reporting failure is ignored.
+launch() {
+    if [ -n "$fallback_reason" ]; then
+        message="start-sway: using $1 because $fallback_reason"
+        printf '%s\n' "$message" >&2
+        logger -t start-sway -- "$message" >/dev/null 2>&1 || :
+        [ "$query" = 1 ] || (mkdir -p "$state_dir" &&
+            printf '%s\n' "$message" > "$state_dir/session-fallback") 2>/dev/null || :
+    elif [ "$query" = 0 ]; then
+        rm -f -- "$state_dir/session-fallback" 2>/dev/null || :
+    fi
+    exec /usr/bin/setpriv --ambient-caps=-all --inh-caps=-all "$@"
+}
+
+if [ "$requested" = hdr ] &&
+    usable "$HOME/.local/lib/sway-hdr/sway" "$HOME/.config/sway-hdr.conf"; then
     export WLR_RENDERER=vulkan
-    exec /usr/bin/setpriv --ambient-caps=-all --inh-caps=-all \
-        "$HOME/.local/lib/sway-hdr/sway" --unsupported-gpu \
+    launch "$HOME/.local/lib/sway-hdr/sway" --unsupported-gpu \
         --config "$HOME/.config/sway-hdr.conf" "$@"
 fi
-if [ "${SWAY_STOCK:-0}" != 1 ] && [ "${SWAYFX:-1}" != 0 ] &&
-    [ -x "$HOME/.local/lib/swayfx-detached/sway" ] &&
-    [ -f "$HOME/.config/sway/config.swayfx" ]; then
+if { [ "$requested" = hdr ] || [ "$requested" = swayfx ]; } &&
+    usable "$HOME/.local/lib/swayfx-detached/sway" "$HOME/.config/sway/config.swayfx"; then
     export WLR_RENDERER=gles2
-    exec /usr/bin/setpriv --ambient-caps=-all --inh-caps=-all \
-        "$HOME/.local/lib/swayfx-detached/sway" --unsupported-gpu \
+    launch "$HOME/.local/lib/swayfx-detached/sway" --unsupported-gpu \
         --config "$HOME/.config/sway/config.swayfx" "$@"
 fi
 # Original Sway keeps its Vulkan/HDR path; output policy lives in 15-displays.conf.
 export WLR_RENDERER=vulkan
-if [ "${SWAY_STOCK:-0}" != 1 ] &&
-    [ -x "$HOME/.local/lib/sway-detached/sway" ] &&
-    [ -f "$HOME/.config/sway/config.detached" ]; then
-    exec /usr/bin/setpriv --ambient-caps=-all --inh-caps=-all \
-        "$HOME/.local/lib/sway-detached/sway" --unsupported-gpu \
+if [ "$requested" != stock ] &&
+    usable "$HOME/.local/lib/sway-detached/sway" "$HOME/.config/sway/config.detached"; then
+    launch "$HOME/.local/lib/sway-detached/sway" --unsupported-gpu \
         --config "$HOME/.config/sway/config.detached" "$@"
 fi
-exec /usr/bin/setpriv --ambient-caps=-all --inh-caps=-all \
-    /usr/bin/sway --unsupported-gpu "$@"
+# START_SWAY_SYSTEM_BINARY exists so the tests never start the real compositor.
+launch "${START_SWAY_SYSTEM_BINARY:-/usr/bin/sway}" --unsupported-gpu "$@"
