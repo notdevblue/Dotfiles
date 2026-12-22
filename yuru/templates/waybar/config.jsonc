@@ -91,6 +91,6 @@
     },
     "clock": {
         "format": "{:%H:%M}",
-        "tooltip": false
+        "tooltip-format": "{:%Y년 %m월 %d일}"
     }
 }

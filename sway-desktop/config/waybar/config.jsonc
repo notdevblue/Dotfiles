@@ -117,7 +117,7 @@
     },
     "clock": {
         "format": "{:%H:%M}",
-        "tooltip": false
+        "tooltip-format": "{:%Y년 %m월 %d일}"
     },
     "custom/forge": {
         "exec": "python3 $HOME/.config/waybar/scripts/service-toggle.py forge",
