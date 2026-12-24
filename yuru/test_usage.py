@@ -63,13 +63,13 @@ class UsageTests(unittest.TestCase):
 
     def test_claude_missing_session_does_not_shift_weekly_or_use_model_quota(self):
         weekly = {'usedPercent': 0, 'windowMinutes': 10080}
-        for window in ({}, {'primary': weekly}, {'secondary': weekly}):
+        for window, text in (({}, 'claude ? / ?'), ({'primary': weekly}, 'claude 100%'),
+                             ({'secondary': weekly}, 'claude ? / 100%')):
             data = usage.normalize([{'provider': 'claude', 'usage': {
                 **window, 'tertiary': {'usedPercent': 42, 'windowMinutes': 10080},
             }}], 'claude')
-            self.assertIsNone(data['windows'][0]['remaining'])
-            self.assertEqual(usage.claude_waybar(data)['text'],
-                             'claude ? / 100%' if window else 'claude ? / ?')
+            self.assertEqual(usage.claude_waybar(data)['text'], text)
+            self.assertNotIn('58%', usage.claude_waybar(data)['text'])
         data = usage.normalize([{'provider': 'claude', 'rateWindowLabels': {'secondary': 'Sonnet'},
                                 'usage': {'secondary': weekly}}], 'claude')
         self.assertEqual(usage.claude_waybar(data)['text'], 'claude ? / ?')
@@ -87,6 +87,70 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(weekly, '1주일 한도 · 초기화 시각 확인 불가')
         after = usage.claude_waybar(data, now=usage.timestamp('2026-12-04T08:00:00Z'))
         self.assertEqual((after['text'], after['class']), ('claude ? / ?', 'unavailable'))
+
+    def test_claude_without_five_hour_limit_shows_only_weekly(self):
+        # Shape reported by CodexBar oauth source: weekly is in primary, no session.
+        oauth = usage.normalize([{'provider': 'claude', 'source': 'oauth', 'rateWindowLabels':
+                                  {'primary': 'Session', 'secondary': 'Weekly'}, 'usage': {
+            'loginMethod': 'Claude Max 20x',
+            'primary': {'usedPercent': 69, 'windowMinutes': 10080, 'resetsAt': '2026-12-29T04:00:00Z'},
+            'secondary': {'usedPercent': 69, 'windowMinutes': 10080, 'resetsAt': '2026-12-29T04:00:00Z'},
+            'accountEmail': 'private@example.test',
+        }}], 'claude')
+        self.assertEqual([w['label'] for w in oauth['windows']], ['1주일'])
+        result = usage.claude_waybar(oauth, now=0)
+        self.assertEqual((result['text'], result['class']), ('claude 31%', 'available'))
+        self.assertEqual(len(result['tooltip'].splitlines()), 1)
+        self.assertNotIn('private', str(result))
+
+        # Shape reported by CodexBar claude source: Ultra, fake session copied from weekly.
+        cli = usage.normalize([{'provider': 'claude', 'source': 'claude', 'usage': {
+            'loginMethod': 'Ultra',
+            'primary': {'usedPercent': 69, 'windowMinutes': 300},
+            'secondary': {'usedPercent': 69, 'windowMinutes': 10080,
+                          'resetDescription': 'Resets Dec 29, 4am (Asia/Seoul) · day 3 of 7'},
+        }}], 'claude')
+        self.assertEqual(usage.claude_waybar(cli)['text'], 'claude 31%')
+        self.assertEqual(len(usage.claude_waybar(cli)['tooltip'].splitlines()), 1)
+
+    def test_claude_session_with_reset_information_is_kept(self):
+        reset = {'usedPercent': 18, 'windowMinutes': 300, 'resetsAt': '2026-12-04T08:00:00Z'}
+        weekly = {'usedPercent': 36, 'windowMinutes': 10080}
+        ultra_with_reset = usage.normalize([{'provider': 'claude', 'usage': {
+            'loginMethod': 'Ultra', 'primary': reset, 'secondary': weekly}}], 'claude')
+        self.assertEqual(usage.claude_waybar(ultra_with_reset, now=0)['text'], 'claude 82% / 64%')
+        ultra_with_description = usage.normalize([{'provider': 'claude', 'usage': {
+            'loginMethod': 'Ultra', 'primary': {'usedPercent': 18, 'windowMinutes': 300,
+                                                'resetDescription': 'Resets 8am'},
+            'secondary': weekly}}], 'claude')
+        self.assertEqual(usage.claude_waybar(ultra_with_description, now=0)['text'], 'claude 82% / 64%')
+        not_ultra = usage.normalize([{'provider': 'claude', 'usage': {
+            'loginMethod': 'Claude Max 20x', 'primary': {'usedPercent': 18, 'windowMinutes': 300},
+            'secondary': weekly}}], 'claude')
+        self.assertEqual(usage.claude_waybar(not_ultra, now=0)['text'], 'claude 82% / 64%')
+
+    def test_claude_bad_session_value_stays_unknown(self):
+        weekly = {'usedPercent': 36, 'windowMinutes': 10080}
+        for login in ('Ultra', 'Claude Max 20x'):
+            data = usage.normalize([{'provider': 'claude', 'usage': {
+                'loginMethod': login, 'primary': {'usedPercent': 101, 'windowMinutes': 300},
+                'secondary': weekly}}], 'claude')
+            self.assertEqual(usage.claude_waybar(data, now=0)['text'], 'claude ? / 64%')
+
+    def test_claude_session_is_kept_when_weekly_is_invalid(self):
+        data = usage.normalize([{'provider': 'claude', 'usage': {
+            'loginMethod': 'Ultra', 'primary': {'usedPercent': 18, 'windowMinutes': 300},
+            'secondary': {'usedPercent': 101, 'windowMinutes': 10080}}}], 'claude')
+        self.assertEqual(usage.claude_waybar(data, now=0)['text'], 'claude 82% / ?')
+
+    def test_claude_weekly_expiry_is_unavailable_not_unlimited(self):
+        data = usage.normalize([{'provider': 'claude', 'usage': {
+            'loginMethod': 'Ultra',
+            'primary': {'usedPercent': 36, 'windowMinutes': 10080, 'resetsAt': '2026-12-29T04:00:00Z'},
+        }}], 'claude')
+        self.assertEqual(usage.claude_waybar(data, now=0)['text'], 'claude 64%')
+        expired = usage.claude_waybar(data, now=usage.timestamp('2026-12-29T04:00:00Z'))
+        self.assertEqual((expired['text'], expired['class']), ('claude ?', 'unavailable'))
 
     def test_waybar_mode_uses_claude_and_survives_a_fetch_failure(self):
         with patch.object(usage.sys, 'argv', ['usage.py', '--waybar-claude']), \

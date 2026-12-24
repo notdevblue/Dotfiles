@@ -28,6 +28,17 @@ def timestamp(value):
         return None
 
 
+def claude_session_absent(usage, session):
+    # Ultra reports no 5-hour limit: either the weekly window is primary with no
+    # session, or a session row exists with no reset data. The plan name alone is not enough.
+    if session is None:
+        primary = usage.get('primary')
+        return isinstance(primary, dict) and primary.get('windowMinutes') == 10080
+    login = usage.get('loginMethod')
+    return (isinstance(login, str) and login.strip().lower() == 'ultra'
+            and not session.get('resetsAt') and not session.get('resetDescription'))
+
+
 def normalize(payload, provider):
     """Keep measured quota windows only; do not retain identity or credentials."""
     if not isinstance(payload, list):
@@ -44,6 +55,7 @@ def normalize(payload, provider):
         raise ValueError('invalid window labels')
     windows = []
     claude_windows = {}
+    claude_raw = {}
     for key in ('primary', 'secondary', 'tertiary'):
         window = usage.get(key)
         if not isinstance(window, dict):
@@ -69,6 +81,7 @@ def normalize(payload, provider):
         quota = {'remaining': 100 - used, 'resetsAt': timestamp(window.get('resetsAt'))}
         if provider == 'claude':
             claude_windows.setdefault(minutes, quota)
+            claude_raw.setdefault(minutes, window)
             continue
         if not isinstance(label, str) or not label.strip():
             if isinstance(minutes, (int, float)) and not isinstance(minutes, bool) and minutes > 0:
@@ -80,6 +93,8 @@ def normalize(payload, provider):
     if provider == 'claude':
         windows = [{'label': label, **claude_windows.get(minutes, {'remaining': None, 'resetsAt': None})}
                    for minutes, label in CLAUDE_WINDOWS.items()]
+        if 10080 in claude_windows and claude_session_absent(usage, claude_raw.get(300)):
+            windows = [w for w in windows if w['label'] == CLAUDE_WINDOWS[10080]]
     return {'provider': provider, 'windows': windows,
             'updatedAt': timestamp(usage.get('updatedAt'))}
 
@@ -99,10 +114,11 @@ def reset_text(reset, now=None):
 
 def claude_waybar(data, now=None):
     now = now if now is not None else datetime.now(timezone.utc).timestamp()
-    windows = {quota['label']: quota for quota in data['windows']} if data else {}
+    # A failed fetch (no data) keeps both slots visible as unknown.
+    quotas = data['windows'] if data else [{'label': label} for label in CLAUDE_WINDOWS.values()]
     values, details = [], []
-    for label in CLAUDE_WINDOWS.values():
-        quota = windows.get(label, {})
+    for quota in quotas:
+        label = quota['label']
         remaining, reset = quota.get('remaining'), quota.get('resetsAt')
         expired = reset is not None and reset <= now
         values.append(f'{remaining:.0f}%' if remaining is not None and not expired else '?')
@@ -111,7 +127,7 @@ def claude_waybar(data, now=None):
         else:
             details.append(f"{label} 한도 · {datetime.fromtimestamp(reset):%m/%d %H:%M} 초기화")
     return {'text': 'claude ' + ' / '.join(values), 'tooltip': '\n'.join(details),
-            'class': 'unavailable' if values == ['?', '?'] else 'available'}
+            'class': 'unavailable' if all(value == '?' for value in values) else 'available'}
 
 
 def claude_oauth_expired(output):
